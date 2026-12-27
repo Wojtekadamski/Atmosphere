@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { FavoritesBar } from './components/FavoritesBar';
 import { WeatherHeaderCard } from './components/WeatherHeaderCard';
@@ -7,28 +7,56 @@ import { ProviderComparisonCards } from './components/ProviderComparisonCards';
 import { DailyForecastCard } from './components/DailyForecastCard';
 import { InstallApp } from './components/InstallApp';
 import { ObservationsCard } from './components/ObservationsCard';
+import { AppNavigation, type AppView } from './components/AppNavigation';
+import { PreferencesCard } from './components/PreferencesCard';
+import { AdvancedWeatherCard } from './components/AdvancedWeatherCard';
+import { AccuracyCard, useAccuracyHistory } from './components/AccuracyCard';
+import { WeatherAlertsCard, WeatherAlertsIndicator } from './components/WeatherAlertsCard';
+import { PREFERENCES_KEY, readPreferences } from './utils/preferences';
+import { useObservations } from './hooks/useObservations';
 import { Location, WeatherAggregatedData, TempUnit, WindUnit, Language } from './types';
 import { DEFAULT_FAVORITES } from './constants/providers';
 import { TRANSLATIONS } from './constants/translations';
 import { Loader2, AlertTriangle, Layers } from 'lucide-react';
 
+const WeatherMapCard = lazy(() => import('./components/WeatherMapCard').then(module => ({ default: module.WeatherMapCard })));
+
+function readFavorites(): Location[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('atmosphere_favorites') || 'null');
+    if (Array.isArray(raw)) return raw.filter(loc => loc && typeof loc.name === 'string' && Number.isFinite(loc.latitude) && Number.isFinite(loc.longitude));
+  } catch { /* invalid local preferences */ }
+  return DEFAULT_FAVORITES;
+}
+
 export default function App() {
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [view, setView] = useState<AppView>('forecast');
+  useEffect(() => {
+    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences)); } catch {}
+  }, [preferences]);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const update = () => {
+      const dark = preferences.theme === 'dark' || (preferences.theme === 'system' && media.matches);
+      document.documentElement.classList.toggle('dark',dark);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content',dark?'#0f172a':'#f8fafc');
+    };
+    update();
+    media.addEventListener('change',update);
+    return () => media.removeEventListener('change',update);
+  },[preferences.theme]);
   const [currentLocation, setCurrentLocation] = useState<Location>(() => {
     try {
+      const startup = preferences.startupFavorite && readFavorites().find(loc=>String(loc.id)===preferences.startupFavorite);
+      if(startup)return startup;
       const saved = localStorage.getItem('atmosphere_selected_location');
       return saved ? JSON.parse(saved) : DEFAULT_FAVORITES[0];
     } catch (e) {
       return DEFAULT_FAVORITES[0];
     }
   });
-  const [favorites, setFavorites] = useState<Location[]>(() => {
-    try {
-      const saved = localStorage.getItem('atmosphere_favorites');
-      return saved ? JSON.parse(saved) : DEFAULT_FAVORITES;
-    } catch (e) {
-      return DEFAULT_FAVORITES;
-    }
-  });
+  const [favorites, setFavorites] = useState<Location[]>(readFavorites);
 
   const saveCurrentLocation = (loc: Location) => {
     setCurrentLocation(loc);
@@ -64,6 +92,9 @@ export default function App() {
   const visibleData = weatherData && weatherData.location.latitude === currentLocation.latitude &&
     weatherData.location.longitude === currentLocation.longitude ? weatherData : null;
 
+  const accuracy = useAccuracyHistory();
+  const {recordForecast,recordObservations}=accuracy;
+  const stationState = useObservations(visibleData?.location ?? null,recordObservations);
   const t = TRANSLATIONS[lang];
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
@@ -76,19 +107,16 @@ export default function App() {
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
 
-  const handleToggleLang = () => {
-    const nextLang: Language = lang === 'en' ? 'pl' : 'en';
+  const changeLang = (nextLang: Language) => {
     setLang(nextLang);
-    try {
-      localStorage.setItem('atmosphere_lang', nextLang);
-    } catch (e) {
-      console.error('Failed to save language setting:', e);
-    }
+    try { localStorage.setItem('atmosphere_lang', nextLang); } catch {}
   };
+  const handleToggleLang = () => changeLang(lang === 'en' ? 'pl' : 'en');
 
   // Sync favorites to localStorage
   const saveFavorites = (updated: Location[]) => {
     setFavorites(updated);
+    if(preferences.startupFavorite && !updated.some(f=>String(f.id)===preferences.startupFavorite)) setPreferences(prev=>({...prev,startupFavorite:null}));
     try {
       localStorage.setItem('atmosphere_favorites', JSON.stringify(updated));
     } catch (e) {
@@ -96,12 +124,13 @@ export default function App() {
     }
   };
 
-  const isCurrentFavorite = favorites.some(
+  const matchedFavorite = favorites.find(
     (f) =>
       f.id === currentLocation.id ||
       (f.latitude.toFixed(2) === currentLocation.latitude.toFixed(2) &&
         f.longitude.toFixed(2) === currentLocation.longitude.toFixed(2))
-  );
+  ) ?? null;
+  const isCurrentFavorite = matchedFavorite !== null;
 
   const toggleFavorite = (loc: Location) => {
     if (
@@ -163,7 +192,10 @@ export default function App() {
       }
 
       const data: WeatherAggregatedData = await response.json();
-      if (!controller.signal.aborted && weatherRequest.current === controller) setWeatherData(data);
+      if (!controller.signal.aborted && weatherRequest.current === controller) {
+        setWeatherData(data);
+        try { recordForecast(loc,data); } catch { /* local history cannot block forecast */ }
+      }
     } catch (err: unknown) {
       if (controller.signal.aborted || weatherRequest.current !== controller) return;
       console.error('Error fetching weather:', err);
@@ -171,7 +203,7 @@ export default function App() {
     } finally {
       if (!controller.signal.aborted && weatherRequest.current === controller) setLoading(false);
     }
-  }, []);
+  }, [recordForecast]);
 
   useEffect(() => {
     fetchWeather(currentLocation, lang);
@@ -208,12 +240,17 @@ export default function App() {
           lang={lang}
         />
 
+        <AppNavigation view={view} onChange={next=>{setView(next);window.scrollTo({top:0,behavior:"auto"});}} lang={lang} />
+
+        {view === 'settings' && <PreferencesCard preferences={preferences} onChange={setPreferences} lang={lang} onLang={changeLang}
+          tempUnit={tempUnit} onTemp={setTempUnit} windUnit={windUnit} onWind={setWindUnit}
+          favorites={favorites} onReorder={saveFavorites} onRemove={toggleFavorite}/>}
         {!online && <div role="status" className="rounded-2xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-100 p-3 text-sm">
           {lang === 'pl' ? 'Brak internetu. Dane pogodowe nie są aktualizowane.' : 'Offline. Weather data is not being updated.'}
           <button onClick={() => fetchWeather(currentLocation, lang)} className="ml-2 underline font-semibold">{t.retry}</button>
         </div>}
         {/* Loading Spinner State */}
-        {loading && !visibleData && (
+        {view !== 'settings' && loading && !visibleData && (
           <div className="w-full py-24 flex flex-col items-center justify-center gap-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80">
             <Loader2 className="w-10 h-10 animate-spin text-blue-600 dark:text-blue-400" />
             <div className="text-center space-y-1">
@@ -228,7 +265,7 @@ export default function App() {
         )}
 
         {/* Error State */}
-        {error && (
+        {view !== 'settings' && error && (
           <div className="w-full p-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-3xl text-rose-700 dark:text-rose-400 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <AlertTriangle className="w-6 h-6 shrink-0" />
@@ -247,7 +284,7 @@ export default function App() {
         )}
 
         {/* Main Content Dashboard */}
-        {visibleData && (
+        {visibleData && view === 'forecast' && (
           <div className="space-y-6 animate-fade-in">
             {/* 1. Header & Current Consensus Overview Card */}
             <WeatherHeaderCard
@@ -262,39 +299,35 @@ export default function App() {
             />
 
 
-            <nav aria-label={lang==='pl'?'Skróty prognozy':'Forecast shortcuts'} className="grid grid-cols-3 gap-1 md:hidden rounded-2xl bg-slate-100 dark:bg-slate-900 p-1">
-              {[["#hourly",lang==='pl'?'Godzinowa':'Hourly'],["#daily",lang==='pl'?'7 dni':'7 days'],["#observations",lang==='pl'?'Źródła':'Sources']].map(([href,label])=><a key={href} href={href} className="min-h-11 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 font-semibold text-sm text-blue-700 dark:text-blue-300">{label}</a>)}
+            <WeatherAlertsIndicator data={visibleData} favorite={matchedFavorite} lang={lang}
+              onOpenAlerts={()=>{setView('alerts');window.scrollTo({top:0,behavior:'auto'});}} />
+            <nav aria-label={lang==='pl'?'Skróty prognozy':'Forecast shortcuts'} className="flex flex-wrap gap-1 md:hidden rounded-2xl bg-slate-100 dark:bg-slate-900 p-1">
+              {[
+                ["#hourly",lang==='pl'?'Godzinowa':'Hourly',preferences.cards.hourly],
+                ["#daily",lang==='pl'?'7 dni':'7 days',preferences.cards.daily],
+                ["#observations",lang==='pl'?'Źródła':'Sources',preferences.cards.observations]
+              ].filter(([, ,enabled])=>enabled).map(([href,label])=><a key={String(href)} href={String(href)} className="flex-1 min-h-11 flex items-center justify-center rounded-xl bg-white dark:bg-slate-800 font-semibold text-sm text-blue-700 dark:text-blue-300">{label}</a>)}
             </nav>
-            {/* Hourly, daily and model/observation detail */}
-            <div id="hourly"><HourlyWeatherGraph
-              hourlyData={visibleData.hourly}
-              tempUnit={tempUnit}
-              windUnit={windUnit}
-              lang={lang}
-            /></div>
-
-            {/* 5. 7-Day Multi-Model Daily Forecast */}
-            <div id="daily"><DailyForecastCard
-              daily={visibleData.daily}
-              hourly={visibleData.hourly}
-              tempUnit={tempUnit}
-              lang={lang}
-            /></div>
-
-            <div id="observations"><ObservationsCard key={`${visibleData.location.latitude},${visibleData.location.longitude}`}
-              location={visibleData.location} current={visibleData.current} lang={lang} tempUnit={tempUnit} windUnit={windUnit}/></div>
-
-            {/* 4. Side-by-Side Service Provider Comparison Cards */}
-            <ProviderComparisonCards
-              current={visibleData.current}
-              tempUnit={tempUnit}
-              lang={lang}
-            />
-
-
+            {preferences.cards.hourly && <div id="hourly"><HourlyWeatherGraph hourlyData={visibleData.hourly} tempUnit={tempUnit} windUnit={windUnit} lang={lang}/></div>}
+            {preferences.cards.daily && <div id="daily"><DailyForecastCard daily={visibleData.daily} hourly={visibleData.hourly} tempUnit={tempUnit} lang={lang}/></div>}
+            {preferences.cards.observations && <div id="observations"><ObservationsCard location={visibleData.location} current={visibleData.current} lang={lang} tempUnit={tempUnit} windUnit={windUnit} {...stationState}/></div>}
+            {preferences.cards.comparison && <ProviderComparisonCards current={visibleData.current} tempUnit={tempUnit} lang={lang}/>}
+            {preferences.cards.advanced && <AdvancedWeatherCard data={visibleData} tempUnit={tempUnit} windUnit={windUnit} lang={lang}/>}
           </div>
         )}
-        <InstallApp lang={lang} />
+        {visibleData && view === 'map' && <Suspense fallback={<div role="status" className="p-8 text-sm text-center">{lang==='pl'?'Ładowanie mapy…':'Loading map…'}</div>}>
+          <WeatherMapCard data={visibleData} lang={lang} windUnit={windUnit} observations={stationState.data?.observations}/>
+        </Suspense>}
+        {visibleData && view === 'alerts' && <WeatherAlertsCard data={visibleData} favorite={matchedFavorite} lang={lang} tempUnit={tempUnit} windUnit={windUnit} online={online}
+          onAddFavorite={isCurrentFavorite?undefined:()=>toggleFavorite(currentLocation)} onRefreshForecast={()=>fetchWeather(currentLocation,lang)} />}
+        {view === 'analysis' && <AccuracyCard location={currentLocation} lang={lang} history={accuracy} onRefreshForecast={()=>fetchWeather(currentLocation,lang)}/>}
+        {visibleData && view === 'analysis' && <div className="space-y-4 sm:space-y-6">
+          <ObservationsCard location={visibleData.location} current={visibleData.current} lang={lang} tempUnit={tempUnit} windUnit={windUnit} {...stationState}/>
+          <AdvancedWeatherCard data={visibleData} tempUnit={tempUnit} windUnit={windUnit} lang={lang}/>
+          <ProviderComparisonCards current={visibleData.current} tempUnit={tempUnit} lang={lang}/>
+        </div>}
+        {view === 'settings' && <InstallApp lang={lang} />}
+        {view === 'forecast' && <InstallApp lang={lang} />}
       </main>
 
       {/* Footer & Data Attribution */}

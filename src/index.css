@@ -1,13 +1,15 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Web-app layout in Safari's standalone window and landscape notches. */
 html {
   -webkit-text-size-adjust: 100%;
-  color-scheme: light dark;
+  color-scheme: light;
   scroll-padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
 }
 body { margin: 0; background: #f8fafc; }
-@media (prefers-color-scheme: dark) { body { background: #020617; } }
+.dark { color-scheme: dark; }
+.dark body { background: #020617; }
 .app-shell { min-height: 100vh; min-height: 100dvh; }
 .app-header {
   padding-top: env(safe-area-inset-top, 0px);

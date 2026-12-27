@@ -1,4 +1,4 @@
-import type { CurrentConditions, DailyPoint, HourlyPoint, Location, ProviderHourData, ProviderId, WeatherAggregatedData } from '../src/types.js';
+import type { AdvancedMetricKey, AdvancedProviderData, AdvancedWeatherMetrics, CurrentConditions, DailyPoint, HourlyPoint, Location, ProviderHourData, ProviderId, WeatherAggregatedData } from '../src/types.js';
 import { ApiError, coordinates, fetchJson, stringParam, TtlCache, type Query } from './http.js';
 
 export const MODELS = {
@@ -8,7 +8,19 @@ export const MODELS = {
 } as const satisfies Record<ProviderId, string>;
 export const PROVIDER_IDS = Object.keys(MODELS) as ProviderId[];
 const GLOBAL_MODELS = PROVIDER_IDS.filter(id => id !== 'metno').map(id => MODELS[id]);
-const FIELDS = ['temperature_2m','apparent_temperature','precipitation_probability','precipitation','relative_humidity_2m','wind_speed_10m','wind_direction_10m','weather_code'];
+// Open-Meteo hourly field definitions: https://open-meteo.com/en/docs
+// Every explicit model is queried in the existing bounded forecast request. Missing
+// values stay null; additional metrics never fall back to the automatic best_match.
+const ADVANCED_FIELDS = {
+  dewPoint: { field: 'dew_point_2m', min: -120, max: 100, decimals: 1 },
+  pressureMsl: { field: 'pressure_msl', min: 100, max: 1500, decimals: 1 },
+  uvIndex: { field: 'uv_index', min: 0, max: 50, decimals: 1 },
+  visibility: { field: 'visibility', min: 0, max: 1_000_000, decimals: 0 },
+  windGusts: { field: 'wind_gusts_10m', min: 0, max: 500, decimals: 1 },
+} as const satisfies Record<AdvancedMetricKey,{field:string;min:number;max:number;decimals:number}>;
+const ADVANCED_KEYS = Object.keys(ADVANCED_FIELDS) as AdvancedMetricKey[];
+const FIELDS = ['temperature_2m','apparent_temperature','precipitation_probability','precipitation','relative_humidity_2m','wind_speed_10m','wind_direction_10m','weather_code',
+  ...Object.values(ADVANCED_FIELDS).map(definition=>definition.field)];
 type Raw = { timezone?: unknown; hourly?: Record<string, unknown> };
 
 const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -58,9 +70,26 @@ function provider(raw: Raw, index: number, model?: string): ProviderHourData {
     humidity: within(get('relative_humidity_2m'),0,100),
     windSpeed: within(get('wind_speed_10m'),0,500),
     windDirection: within(get('wind_direction_10m'),0,360),
+    advanced: Object.fromEntries(ADVANCED_KEYS.map(key=>{
+      const definition=ADVANCED_FIELDS[key];
+      return [key,within(get(definition.field),definition.min,definition.max)];
+    })) as AdvancedProviderData,
   };
 }
-const missing = (): ProviderHourData => ({temp:null,feelsLike:null,rainProb:null,rainAmount:null,humidity:null,windSpeed:null,windDirection:null});
+const missing = (): ProviderHourData => ({temp:null,feelsLike:null,rainProb:null,rainAmount:null,humidity:null,windSpeed:null,windDirection:null,
+  advanced:Object.fromEntries(ADVANCED_KEYS.map(key=>[key,null])) as AdvancedProviderData});
+
+function advancedMetrics(providers:Record<ProviderId,ProviderHourData>):AdvancedWeatherMetrics {
+  return Object.fromEntries(ADVANCED_KEYS.map(key=>{
+    const contributors = PROVIDER_IDS.filter(id=>finite(providers[id].advanced?.[key]) !== null);
+    const metricValues = contributors.map(id=>providers[id].advanced?.[key] ?? null);
+    return [key,{
+      mean:mean(metricValues,ADVANCED_FIELDS[key].decimals),
+      min:min(metricValues), max:max(metricValues),
+      count:contributors.length, models:contributors,
+    }];
+  })) as AdvancedWeatherMetrics;
+}
 
 function localParts(epoch: number, timezone: string) {
   const date = new Date(epoch*1000);
@@ -98,7 +127,7 @@ export function aggregateForecast(raw: Raw, regional?: Raw, fetchedAt = new Date
       } else providers[id] = provider(raw,i,MODELS[id]);
     }
     const rows = Object.values(providers);
-    const field = (key: keyof ProviderHourData) => rows.map(p=>p[key]);
+    const field = (key: Exclude<keyof ProviderHourData,'advanced'>) => rows.map(p=>p[key]);
     const temperatures = field('temp');
     return {
       time: new Date(epoch*1000).toISOString(), ...localParts(epoch,timezone), providers,
@@ -108,6 +137,7 @@ export function aggregateForecast(raw: Raw, regional?: Raw, fetchedAt = new Date
       averageWindSpeed: mean(field('windSpeed')), averageWindDirection: circularMean(rows.map(p=>p.windSpeed !== null && p.windSpeed > 0 ? p.windDirection : null)),
       modelCounts: { temperature: values(temperatures).length, rainProb: values(field('rainProb')).length, rainAmount: values(field('rainAmount')).length, wind: values(field('windSpeed')).length },
       weatherCode: weatherCode(series(raw,'weather_code','best_match')[i]),
+      advanced: advancedMetrics(providers),
     };
   });
   if (!hourly.some(h=>h.modelCounts.temperature > 0)) throw new ApiError(502,'No valid model temperatures returned');
@@ -142,7 +172,7 @@ export function currentForecast(hourly: HourlyPoint[], now = Date.now()): Curren
   const spreadDeg = row.modelCounts.temperature >= 2 && row.maxTemp !== null && row.minTemp !== null ? rounded(row.maxTemp-row.minTemp) : null;
   return { time:row.time, localTime:row.formattedDate, temp:row.averageTemp, feelsLike:row.averageFeelsLike, rainProb:row.averageRainProb,
     humidity:row.averageHumidity, windSpeed:row.averageWindSpeed, windDirection:row.averageWindDirection,
-    weatherCode:row.weatherCode, providerTemps, spreadDeg, modelCounts:row.modelCounts };
+    weatherCode:row.weatherCode, providerTemps, spreadDeg, modelCounts:row.modelCounts, advanced:row.advanced };
 }
 
 function forecastUrl(latitude:number,longitude:number,models:string,days:number) {

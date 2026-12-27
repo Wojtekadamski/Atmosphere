@@ -39,7 +39,7 @@ npm start
 
 ## Development priorities
 
-Historical forecast verification against observations, validated calibration/weights and optional weather maps, then persistent caching/history if traffic warrants it. Do not mix model agreement with accuracy.
+The initial device-local model evaluation and maps are implemented. Next priorities: long-running consented collection and comparable sample cohorts, validated calibration/weights, global request budgets and optional background alerts. Do not mix model agreement with accuracy.
 
 
 ## Independent observations and external forecast
@@ -69,3 +69,24 @@ The CI also runs iPhone-sized layout checks in WebKit. For local checks, run
 ## Android app (APK)
 
 The native Android Studio project is in [`android/`](android/). It loads the same production Atmosphere interface in a restricted HTTPS WebView, with Android location permission and native retry UI. See [Android setup and APK download instructions](docs/android.md), including test APKs through [GitHub Actions](https://github.com/Wojtekadamski/Atmosphere/actions/workflows/android.yml) and permanent release signing without a paid developer account.
+
+
+## Application views and personalization
+
+The home Forecast tab stays compact (hourly and seven-day outlook by default).
+Use Map for weather visualization, Alerts for personal thresholds and official
+Polish warnings, Analysis for model accuracy, station observations and detailed
+weather metrics, and Settings for theme, units, language, favorite city order,
+startup favorite and dashboard cards. Preferences stay on the device.
+
+- [Forecast accuracy and CSV](docs/accuracy.md): explicit opt-in, records only
+  forecasts retrieved before their validity time and matches later actual
+  observations when the app is used or refreshed. Device-local limited retention;
+  not unattended server collection or a model-accuracy claim from small samples.
+- [Weather map](docs/weather-map.md): real, opt-in RainViewer past radar, and
+  bounded DWD ICON point forecasts for cloud cover and wind. Not satellite
+  imagery or a synthesized continuous wind field; provider terms/limits apply.
+- [Weather alerts](docs/weather-alerts.md): selected favorite forecast thresholds
+  and official IMGW county warnings; not background push or safety guarantees.
+- [Advanced model metrics](docs/advanced-weather.md): dew point, sea-level
+  pressure, UV, visibility and gusts with actual contributing model counts.
