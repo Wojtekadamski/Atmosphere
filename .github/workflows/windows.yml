@@ -1,0 +1,114 @@
+name: Windows Tray
+
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', '.github/workflows/windows.yml', 'docs/windows.md']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml', 'docs/windows.md']
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish a new Windows GitHub Release (never overwrite an existing version)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.405'
+      - name: Read and validate Windows version
+        id: version
+        shell: pwsh
+        run: |
+          [xml] $project = Get-Content -Raw windows/Atmosphere.Tray/Atmosphere.Tray.csproj
+          $version = [string] $project.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid Windows version' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Weather API, cache, formatting and settings tests
+        run: dotnet run --project windows/Atmosphere.Core.Tests/Atmosphere.Core.Tests.csproj -c Release
+      - name: Publish self-contained Windows x64 executable
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:RUNNER_TEMP 'atmosphere-windows-publish'
+          dotnet publish windows/Atmosphere.Tray/Atmosphere.Tray.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o $publish
+          if ($LASTEXITCODE -ne 0) { throw 'Windows publish failed' }
+          $exe = Join-Path $publish 'Atmosphere.exe'
+          if (-not (Test-Path $exe -PathType Leaf)) { throw 'Missing executable' }
+          $files = @(Get-ChildItem $publish -Recurse -File)
+          if ($files.Count -ne 1 -or $files[0].Name -ne 'Atmosphere.exe') { throw 'Expected a single self-contained executable' }
+          "ATMOSPHERE_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Windows icon and forecast-popup smoke test
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath $env:ATMOSPHERE_EXE -ArgumentList '--smoke-test' -PassThru
+          if (-not $process.WaitForExit(60000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Windows smoke test timed out'
+          }
+          if ($process.ExitCode -ne 0) { throw "Windows smoke test failed: $($process.ExitCode)" }
+      - name: ZIP and SHA-256 checksum
+        shell: pwsh
+        run: |
+          $dir = New-Item -ItemType Directory -Force artifacts
+          $name = 'Atmosphere-Windows-x64.zip'
+          $zip = Join-Path $dir.FullName $name
+          Compress-Archive -LiteralPath $env:ATMOSPHERE_EXE -DestinationPath $zip -CompressionLevel Optimal
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$zip.sha256", "$hash  $name`n", [Text.Encoding]::ASCII)
+          Get-Item $zip, "$zip.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atmosphere-Windows-x64
+          path: |
+            artifacts/Atmosphere-Windows-x64.zip
+            artifacts/Atmosphere-Windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: atmosphere-windows-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Atmosphere-Windows-x64
+          path: artifacts
+      - name: Verify package checksum
+        working-directory: artifacts
+        run: sha256sum --check Atmosphere-Windows-x64.zip.sha256
+      - name: Publish new Windows release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="windows-v$VERSION"
+          if result=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" 2>&1); then
+            echo "Tag $tag already exists; refusing to overwrite." >&2
+            exit 1
+          elif ! grep -q 'HTTP 404' <<<"$result"; then
+            echo "Could not verify that tag $tag is unused." >&2
+            exit 1
+          fi
+          gh release create "$tag" \
+            artifacts/Atmosphere-Windows-x64.zip artifacts/Atmosphere-Windows-x64.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Atmosphere Windows $VERSION" --latest=false \
+            --notes "Portable Windows x64 notification-area companion. Extract Atmosphere.exe, verify the supplied SHA-256 checksum, run and choose a city. No installer or .NET runtime installation required. This community build is unsigned; see docs/windows.md for instructions."
