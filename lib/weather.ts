@@ -203,7 +203,8 @@ export async function fetchForecast(query: Query): Promise<WeatherAggregatedData
   return {location,current,hourly:data.hourly,daily:data.daily.filter(day=>day.date>=today),fetchedAt:data.fetchedAt};
 }
 
-export type ForecastSummary = Pick<WeatherAggregatedData, 'location'|'current'|'fetchedAt'>;
+export type WidgetForecastHour = Pick<HourlyPoint, 'time'|'displayTime'|'averageTemp'|'weatherCode'|'averageRainProb'|'averageWindSpeed'>;
+export type ForecastSummary = Pick<WeatherAggregatedData, 'location'|'current'|'fetchedAt'> & {nextHours:WidgetForecastHour[]};
 /**
  * Native widgets need the current valid-hour forecast, not seven days of
  * model arrays. Project the same bounded/cached forecast, with identical
@@ -215,6 +216,14 @@ export async function fetchForecastResponse(
   const summary = stringParam(query,'summary',1);
   if (summary !== '' && summary !== '1') throw new ApiError(400,'Invalid summary');
   const data = await load(query);
-  if (summary === '1') return { location:data.location, current:data.current, fetchedAt:data.fetchedAt };
+  if (summary === '1') {
+    const currentTime = Date.parse(data.current.time);
+    const nextHours: WidgetForecastHour[] = data.hourly
+      .filter(hour => Date.parse(hour.time) > currentTime)
+      .sort((a,b) => Date.parse(a.time)-Date.parse(b.time))
+      .slice(0,6)
+      .map(({time,displayTime,averageTemp,weatherCode,averageRainProb,averageWindSpeed}) => ({time,displayTime,averageTemp,weatherCode,averageRainProb,averageWindSpeed}));
+    return { location:data.location, current:data.current, fetchedAt:data.fetchedAt, nextHours };
+  }
   return data;
 }

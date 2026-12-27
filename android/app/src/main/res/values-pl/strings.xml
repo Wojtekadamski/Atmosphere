@@ -55,4 +55,15 @@
     <string name="widget_snow_showers">Przelotny śnieg</string>
     <string name="widget_thunderstorm">Burza</string>
     <string name="widget_hail">Burza z gradem</string>
+    <string name="widget_small_name">Atmosphere – mały (2 × 2)</string>
+    <string name="widget_medium_name">Atmosphere – średni (4 × 3)</string>
+    <string name="widget_large_name">Atmosphere – duży (4 × 4)</string>
+    <string name="widget_small_times">Prog. %1$s\nPobr. %2$s</string>
+    <string name="widget_small_stale">NIEAKT.\n%1$s</string>
+    <string name="widget_small_cached">Zapisane\n%1$s</string>
+    <string name="widget_small_pending">Odśw.\n%1$s</string>
+    <string name="widget_hours_title">Kolejne godz. • temp. / opad</string>
+    <string name="widget_hours_unavailable">Prognoza godzinowa niedostępna.</string>
+    <string name="widget_hour_tile">%1$s\n%2$s\n%3$s</string>
+    <string name="widget_hour_accessible">%1$s, temperatura %2$s, szansa opadu %3$s</string>
 </resources>

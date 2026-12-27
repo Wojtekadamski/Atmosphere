@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
+import android.view.View;
+import java.util.List;
 
 import java.text.NumberFormat;
 import java.time.Instant;
@@ -16,25 +18,47 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-public final class WeatherWidgetProvider extends AppWidgetProvider {
+public class WeatherWidgetProvider extends AppWidgetProvider {
     private static final String REFRESH="pl.atmosphere.mobile.widget.REFRESH";
     private static final int AMBER=0xFFFBBF24;
     private static final int LIGHT=0xFFC9DEF5;
 
+    private enum Size { SMALL, MEDIUM, LARGE }
+
+    private static final Class<?>[] PROVIDERS={
+        WeatherWidgetProvider.class,SmallWeatherWidgetProvider.class,LargeWeatherWidgetProvider.class
+    };
+
     static int[] ids(Context context) {
-        return AppWidgetManager.getInstance(context).getAppWidgetIds(new ComponentName(context,WeatherWidgetProvider.class));
+        AppWidgetManager manager=AppWidgetManager.getInstance(context);
+        int[][] groups=new int[PROVIDERS.length][];
+        for (int i=0;i<PROVIDERS.length;i++)
+            groups[i]=manager.getAppWidgetIds(new ComponentName(context,PROVIDERS[i]));
+        return WidgetForecast.mergeWidgetIds(groups);
     }
 
-    static boolean owns(Context context,int id) {
-        if (id==AppWidgetManager.INVALID_APPWIDGET_ID) return false;
+    private static Class<?> owner(Context context,int id) {
+        if (id==AppWidgetManager.INVALID_APPWIDGET_ID) return null;
         AppWidgetProviderInfo info=AppWidgetManager.getInstance(context).getAppWidgetInfo(id);
-        return info!=null && new ComponentName(context,WeatherWidgetProvider.class).equals(info.provider);
+        if (info==null || info.provider==null) return null;
+        for (Class<?> provider:PROVIDERS) {
+            if (new ComponentName(context,provider).equals(info.provider)) return provider;
+        }
+        return null;
+    }
+
+    static boolean owns(Context context,int id) { return owner(context,id)!=null; }
+
+    private static Size size(Class<?> provider) {
+        if (provider==SmallWeatherWidgetProvider.class) return Size.SMALL;
+        if (provider==LargeWeatherWidgetProvider.class) return Size.LARGE;
+        return Size.MEDIUM;
     }
 
     @Override public void onReceive(Context context,Intent intent) {
         if (REFRESH.equals(intent.getAction())) {
             int id=intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,AppWidgetManager.INVALID_APPWIDGET_ID);
-            if (!owns(context,id)) return;
+            if (owner(context,id)!=getClass()) return;
             WidgetStore store=new WidgetStore(context);
             WidgetForecast.City city=store.city(id);
             if (city!=null) {
@@ -61,7 +85,7 @@ public final class WeatherWidgetProvider extends AppWidgetProvider {
     }
 
     @Override public void onDisabled(Context context) {
-        WidgetJobs.cancel(context);
+        if (ids(context).length==0) WidgetJobs.cancel(context);
     }
 
     static void renderAll(Context context) {
@@ -69,12 +93,16 @@ public final class WeatherWidgetProvider extends AppWidgetProvider {
     }
 
     static void render(Context context,int id) {
-        if (!owns(context,id)) return;
-        RemoteViews view=new RemoteViews(context.getPackageName(),R.layout.widget_weather);
+        Class<?> provider=owner(context,id);
+        if (provider==null) return;
+        Size size=size(provider);
+        int layout=size==Size.SMALL?R.layout.widget_weather_small:
+            size==Size.LARGE?R.layout.widget_weather_large:R.layout.widget_weather;
+        RemoteViews view=new RemoteViews(context.getPackageName(),layout);
         WidgetStore store=new WidgetStore(context);
         WidgetForecast.City city=store.city(id);
         Intent open=new Intent(context,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        Intent refresh=new Intent(context,WeatherWidgetProvider.class).setAction(REFRESH)
+        Intent refresh=new Intent(context,provider).setAction(REFRESH)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
         Intent config=new Intent(context,WidgetConfigActivity.class).setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);
@@ -94,10 +122,17 @@ public final class WeatherWidgetProvider extends AppWidgetProvider {
         view.setTextViewText(R.id.widget_condition,snapshot!=null ?
             context.getString(conditionString(WidgetForecast.condition(snapshot.code))) :
             context.getString(R.string.widget_condition_unavailable));
-        view.setTextViewText(R.id.widget_wind,context.getString(R.string.widget_wind,
-            snapshot!=null && snapshot.wind!=null ? number.format(snapshot.wind)+" km/h" : "—"));
-        view.setTextViewText(R.id.widget_rain,context.getString(R.string.widget_rain,
-            snapshot!=null && snapshot.rain!=null ? number.format(snapshot.rain)+"%" : "—"));
+        if (size==Size.SMALL || size==Size.LARGE) {
+            WidgetForecast.Condition condition=WidgetForecast.condition(snapshot==null?null:snapshot.code);
+            view.setImageViewResource(R.id.widget_condition_icon,conditionIcon(condition));
+            view.setContentDescription(R.id.widget_condition_icon,context.getString(conditionString(condition)));
+        }
+        if (size!=Size.SMALL) {
+            view.setTextViewText(R.id.widget_wind,context.getString(R.string.widget_wind,
+                snapshot!=null && snapshot.wind!=null ? number.format(snapshot.wind)+" km/h" : "—"));
+            view.setTextViewText(R.id.widget_rain,context.getString(R.string.widget_rain,
+                snapshot!=null && snapshot.rain!=null ? number.format(snapshot.rain)+"%" : "—"));
+        }
 
         long now=System.currentTimeMillis();
         String status;
@@ -108,23 +143,60 @@ public final class WeatherWidgetProvider extends AppWidgetProvider {
             else status=context.getString(R.string.widget_waiting);
         } else {
             ZoneId zone=ZoneId.of(snapshot.timezone);
-            DateTimeFormatter time=DateTimeFormatter.ofPattern("dd.MM HH:mm",locale).withZone(zone);
+            boolean stale=snapshot.stale(now);
+            DateTimeFormatter time=DateTimeFormatter.ofPattern(size==Size.SMALL && !stale?"HH:mm":"dd.MM HH:mm",locale).withZone(zone);
             String fetched=time.format(Instant.ofEpochMilli(snapshot.fetchedAt));
             String valid=time.format(Instant.ofEpochMilli(snapshot.validAt));
-            String times=context.getString(R.string.widget_times,valid,fetched);
-            if (snapshot.stale(now)) {
-                status=context.getString(R.string.widget_stale,times);
+            String times=context.getString(size==Size.SMALL?R.string.widget_small_times:R.string.widget_times,valid,fetched);
+            if (stale) {
+                status=context.getString(size==Size.SMALL?R.string.widget_small_stale:R.string.widget_stale,times);
                 color=AMBER;
             } else if (state.failed) {
-                status=context.getString(R.string.widget_cached,times);
+                status=context.getString(size==Size.SMALL?R.string.widget_small_cached:R.string.widget_cached,times);
                 color=AMBER;
             } else if (state.pending) {
-                status=context.getString(R.string.widget_refresh_pending,times);
+                status=context.getString(size==Size.SMALL?R.string.widget_small_pending:R.string.widget_refresh_pending,times);
             } else status=times;
         }
         view.setTextViewText(R.id.widget_status,status);
         view.setTextColor(R.id.widget_status,color);
+        if (size==Size.LARGE) renderHours(context,view,snapshot,now,locale,number);
         AppWidgetManager.getInstance(context).updateAppWidget(id,view);
+    }
+
+    private static void renderHours(Context context,RemoteViews view,WidgetForecast.Snapshot snapshot,long now,Locale locale,NumberFormat number) {
+        List<WidgetForecast.Hour> future=WidgetForecast.futureHours(snapshot,now);
+        int[] tiles={R.id.widget_hour_1,R.id.widget_hour_2,R.id.widget_hour_3,R.id.widget_hour_4,R.id.widget_hour_5,R.id.widget_hour_6};
+        view.setViewVisibility(R.id.widget_hours_empty,future.isEmpty()?View.VISIBLE:View.GONE);
+        view.setViewVisibility(R.id.widget_hours_grid,future.isEmpty()?View.GONE:View.VISIBLE);
+        if (future.isEmpty()) return;
+        DateTimeFormatter time=DateTimeFormatter.ofPattern("HH:mm",locale).withZone(ZoneId.of(snapshot.timezone));
+        for (int i=0;i<tiles.length;i++) {
+            if (i>=future.size()) {
+                view.setViewVisibility(tiles[i],View.INVISIBLE);
+                view.setTextViewText(tiles[i],"");
+                continue;
+            }
+            WidgetForecast.Hour hour=future.get(i);
+            String temp=hour.temperature==null?"—":context.getString(R.string.widget_temp,number.format(hour.temperature));
+            String rain=hour.rain==null?"—":number.format(hour.rain)+"%";
+            view.setViewVisibility(tiles[i],View.VISIBLE);
+            view.setTextViewText(tiles[i],context.getString(R.string.widget_hour_tile,time.format(Instant.ofEpochMilli(hour.time)),temp,rain));
+            view.setContentDescription(tiles[i],context.getString(R.string.widget_hour_accessible,
+                time.format(Instant.ofEpochMilli(hour.time)),temp,rain));
+        }
+    }
+
+    private static int conditionIcon(WidgetForecast.Condition condition) {
+        switch (condition) {
+            case CLEAR: case MAINLY_CLEAR: return R.drawable.widget_weather_sun;
+            case PARTLY_CLOUDY: case OVERCAST: return R.drawable.widget_weather_cloud;
+            case FOG: return R.drawable.widget_weather_fog;
+            case DRIZZLE: case FREEZING_DRIZZLE: case RAIN: case FREEZING_RAIN: case SHOWERS: return R.drawable.widget_weather_rain;
+            case SNOW: case SNOW_GRAINS: case SNOW_SHOWERS: return R.drawable.widget_weather_snow;
+            case THUNDERSTORM: case HAIL: return R.drawable.widget_weather_thunder;
+            default: return R.drawable.widget_weather_unknown;
+        }
     }
 
     private static int conditionString(WidgetForecast.Condition condition) {

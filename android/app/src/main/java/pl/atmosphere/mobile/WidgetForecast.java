@@ -7,7 +7,10 @@ import org.json.JSONObject;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.TreeMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 
 final class WidgetForecast {
@@ -17,6 +20,15 @@ final class WidgetForecast {
     private static final long MAX_TIME = Instant.parse("2100-01-01T00:00:00Z").toEpochMilli();
 
     private WidgetForecast() {}
+
+    static int[] mergeWidgetIds(int[]... groups) {
+        LinkedHashSet<Integer> unique=new LinkedHashSet<>();
+        for (int[] group:groups) for (int id:group) unique.add(id);
+        int[] result=new int[unique.size()];
+        int index=0;
+        for (int id:unique) result[index++]=id;
+        return result;
+    }
 
     static boolean due(long attemptedAt, boolean manual, long now) {
         return attemptedAt <= 0 || attemptedAt > now ||
@@ -114,13 +126,64 @@ final class WidgetForecast {
         }
     }
 
+    static final class Hour {
+        final long time;
+        final Double temperature,wind,rain;
+        final Integer code;
+        Hour(long time,Double temperature,Double wind,Double rain,Integer code) {
+            this.time=time;this.temperature=temperature;this.wind=wind;this.rain=rain;this.code=code;
+        }
+        JSONObject json() throws JSONException {
+            return new JSONObject().put("time",Instant.ofEpochMilli(time).toString())
+                .put("averageTemp",temperature==null?JSONObject.NULL:temperature)
+                .put("averageWindSpeed",wind==null?JSONObject.NULL:wind)
+                .put("averageRainProb",rain==null?JSONObject.NULL:rain)
+                .put("weatherCode",code==null?JSONObject.NULL:code);
+        }
+    }
+
+    private static Integer code(JSONObject value,String field) {
+        Double raw=number(value,field,0,99);
+        return raw!=null && raw==Math.floor(raw)?raw.intValue():null;
+    }
+
+    private static List<Hour> hours(JSONArray raw,long validAt) {
+        if (raw==null) return Collections.emptyList();
+        TreeMap<Long,Hour> rows=new TreeMap<>();
+        for (int i=0;i<Math.min(raw.length(),48);i++) {
+            JSONObject value=raw.optJSONObject(i);
+            if (value==null) continue;
+            try {
+                long time=time(value.getString("time"));
+                // Only real, distinct future timestamps near the current forecast.
+                if (time<=validAt || time>validAt+24*AUTO_INTERVAL) continue;
+                rows.putIfAbsent(time,new Hour(time,number(value,"averageTemp",-100,100),
+                    number(value,"averageWindSpeed",0,500),number(value,"averageRainProb",0,100),code(value,"weatherCode")));
+            } catch (JSONException invalid) { /* ignore malformed forecast rows */ }
+        }
+        ArrayList<Hour> result=new ArrayList<>(6);
+        for (Hour hour:rows.values()) {
+            if (result.size()==6) break;
+            result.add(hour);
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    static List<Hour> futureHours(Snapshot snapshot,long now) {
+        if (snapshot==null) return Collections.emptyList();
+        ArrayList<Hour> future=new ArrayList<>(6);
+        for (Hour hour:snapshot.nextHours) if (hour.time>now) future.add(hour);
+        return future;
+    }
+
     static final class Snapshot {
         final Double temperature, wind, rain;
         final Integer code;
         final long validAt, fetchedAt;
         final String timezone;
+        final List<Hour> nextHours;
         Snapshot(Double temperature, Double wind, Double rain, Integer code,
-                long validAt, long fetchedAt, String timezone) {
+                long validAt, long fetchedAt, String timezone,List<Hour> nextHours) {
             this.temperature=temperature;
             this.wind=wind;
             this.rain=rain;
@@ -128,6 +191,7 @@ final class WidgetForecast {
             this.validAt=validAt;
             this.fetchedAt=fetchedAt;
             this.timezone=timezone;
+            this.nextHours=nextHours;
         }
         boolean stale(long now) {
             // Forecast valid for its hour; old or future timestamps never appear as current.
@@ -142,9 +206,12 @@ final class WidgetForecast {
                     .put("windSpeed", wind == null ? JSONObject.NULL : wind)
                     .put("rainProb", rain == null ? JSONObject.NULL : rain)
                     .put("weatherCode", code == null ? JSONObject.NULL : code);
+                JSONArray hourly=new JSONArray();
+                for (Hour hour:nextHours) hourly.put(hour.json());
                 return new JSONObject().put("current",current)
                     .put("fetchedAt",Instant.ofEpochMilli(fetchedAt).toString())
-                    .put("location",new JSONObject().put("timezone",timezone)).toString();
+                    .put("location",new JSONObject().put("timezone",timezone))
+                    .put("nextHours",hourly).toString();
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         }
     }
@@ -155,14 +222,14 @@ final class WidgetForecast {
         String zone=root.getJSONObject("location").getString("timezone");
         try { ZoneId.of(zone); }
         catch (RuntimeException invalid) { throw new JSONException("Invalid forecast timezone"); }
-        Double code=number(current,"weatherCode",0,99);
-        Integer integerCode=code != null && code == Math.floor(code) ? code.intValue() : null;
+        Integer integerCode=code(current,"weatherCode");
         Double temp=number(current,"temp",-100,100);
         Double wind=number(current,"windSpeed",0,500);
         Double rain=number(current,"rainProb",0,100);
         if (temp==null && wind==null && rain==null && condition(integerCode)==Condition.UNAVAILABLE)
             throw new JSONException("No forecast data");
-        return new Snapshot(temp,wind,rain,integerCode,time(current.getString("time")),
-            time(root.getString("fetchedAt")),zone);
+        long validAt=time(current.getString("time"));
+        return new Snapshot(temp,wind,rain,integerCode,validAt,
+            time(root.getString("fetchedAt")),zone,hours(root.optJSONArray("nextHours"),validAt));
     }
 }
