@@ -128,7 +128,7 @@ export const CitySearch: React.FC<CitySearchProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="relative w-full max-w-xl">
+    <div ref={containerRef} className="city-search relative w-full max-w-xl">
       <div className="relative flex items-center">
         <div className="absolute left-3.5 text-slate-400 pointer-events-none">
           {loading ? (

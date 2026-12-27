@@ -19,8 +19,9 @@ jobs:
       - run: npm test
       - run: npm run test:api-runtime
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:responsive
+      - run: npx playwright test --config=playwright.webkit.config.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

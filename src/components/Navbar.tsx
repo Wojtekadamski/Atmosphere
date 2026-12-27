@@ -1,5 +1,5 @@
 import React from 'react';
-import { Layers, Globe } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import { CitySearch } from './CitySearch';
 import { Location, TempUnit, WindUnit, Language } from '../types';
 import { TRANSLATIONS } from '../constants/translations';
@@ -28,14 +28,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   const t = TRANSLATIONS[lang];
 
   return (
-    <header className="w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-40 transition-colors">
+    <header className="app-header w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 sticky top-0 z-40 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col lg:flex-row items-center justify-between gap-3">
         {/* Brand Logo */}
         <div className="flex items-center justify-between flex-wrap gap-2 w-full lg:w-auto min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
-              <Layers className="w-5 h-5" />
-            </div>
+            <img src="/icons/atmosphere.svg" alt="" className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-2xl shadow-md shadow-blue-500/20" />
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-lg sm:text-xl font-black tracking-tight text-slate-900 dark:text-white">
@@ -45,7 +43,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {t.aggregatorTag}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                 {t.subtitle}
               </p>
             </div>

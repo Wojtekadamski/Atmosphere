@@ -111,15 +111,17 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
             <div key={day.date} className="space-y-3">
               <button
                 type="button"
+                aria-expanded={isExpanded}
+                aria-label={dayDisplay + " – " + (isExpanded?t.collapseDetails:t.expandDetails)}
                 onClick={() => setExpandedDate((prev) => (prev === day.date ? null : day.date))}
-                className={`w-full py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left rounded-2xl border transition-colors ${
+                className={`daily-row w-full py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-left rounded-2xl border transition-colors ${
                   isExpanded
                     ? 'bg-slate-50/80 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
                     : 'border-transparent hover:bg-slate-50/60 dark:hover:bg-slate-800/30'
                 } px-3`}
               >
               {/* Day Name & Weather Description */}
-              <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
+              <div className="daily-label flex items-center gap-3 min-w-0 w-full sm:w-auto">
                 <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center font-bold shrink-0 border border-slate-200/50 dark:border-slate-700/50">
                   {getWeatherIcon(day.weatherCode)}
                 </div>
@@ -132,8 +134,8 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 ml-auto text-slate-500 dark:text-slate-400">
-                <span className="text-xs uppercase tracking-wide font-semibold">
+              <div className="daily-expand flex items-center gap-2 ml-auto text-slate-500 dark:text-slate-400">
+                <span className="hidden sm:inline text-xs uppercase tracking-wide font-semibold">
                   {isExpanded ? t.collapseDetails : t.expandDetails}
                 </span>
                 <ChevronDown
@@ -142,7 +144,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
               </div>
 
               {/* Rain Chance Bar */}
-              <div className="flex items-center gap-2 w-full sm:w-40" title={t.maxHourlyRain}>
+              <div className="daily-rain flex items-center gap-2 w-full sm:w-40" title={t.maxHourlyRain}>
                 <CloudRain className={`w-4 h-4 shrink-0 ${day.rainProb !== null && day.rainProb > 20 ? 'text-cyan-500' : 'text-slate-300 dark:text-slate-600'}`} />
                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                   <div
@@ -156,7 +158,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
               </div>
 
               {/* High / Low Temp Display & Range Bar */}
-              <div className="flex items-center gap-2 justify-end min-w-0 w-full sm:w-auto">
+              <div className="daily-temp flex items-center gap-2 justify-end min-w-0 w-full sm:w-auto">
                 <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 min-w-[42px] text-right">
                   {formatTemp(day.lowTemp, tempUnit)}
                 </span>

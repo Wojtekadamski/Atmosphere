@@ -40,7 +40,7 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-4">
         {Object.entries(WEATHER_PROVIDERS).map(([pid, pInfo]) => {
           const providerTemp = current.providerTemps[pid as keyof typeof current.providerTemps];
           const diff = providerTemp !== null && avgTemp !== null ? Math.round((providerTemp - avgTemp) * 10) / 10 : null;
@@ -51,7 +51,7 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
           return (
             <div
               key={pid}
-              className="group relative bg-slate-50/80 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 transition-all shadow-2xs hover:shadow-md flex flex-col justify-between space-y-3"
+              className="group relative bg-slate-50/80 dark:bg-slate-800/40 hover:bg-white dark:hover:bg-slate-800 p-3 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/60 transition-all shadow-2xs hover:shadow-md flex flex-col justify-between space-y-3"
             >
               {/* Top Bar: Provider Name & Color Dot */}
               <div className="flex items-start justify-between">
@@ -73,21 +73,21 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
 
               {/* Middle: Provider Temp & Variance Badge */}
               <div className="space-y-1 my-2">
-                <div className="text-3xl font-extrabold text-slate-900 dark:text-white">
+                <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">
                   {formatTemp(providerTemp, tempUnit)}
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   {diff === null ? (<span className="text-xs text-slate-500">{t.noData}</span>) : isExact ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/60">
+                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/60">
                       <CheckCircle2 className="w-3 h-3" /> {t.exactConsensus}
                     </span>
                   ) : isHigher ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-800/60">
+                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-200/60 dark:border-amber-800/60">
                       <ArrowUpRight className="w-3 h-3" /> +{diff}°C {t.warmer}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/60">
+                    <span className="inline-flex flex-wrap items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/40 px-2 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/60">
                       <ArrowDownRight className="w-3 h-3" /> {diff}°C {t.cooler}
                     </span>
                   )}
