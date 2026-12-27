@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+// Keep mocked API/third-party requests deterministic across Chromium/WebKit.
+// Real service-worker installation and offline behavior have a dedicated PWA spec.
+test.use({serviceWorkers: 'block'});
 import { readFile } from 'node:fs/promises';
 import { aggregateForecast, currentForecast } from '../lib/weather';
 import type { IndependentSources, Location } from '../src/types';

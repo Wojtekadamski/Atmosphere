@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+// Keep mocked API/third-party requests deterministic across Chromium/WebKit.
+// Real service-worker installation and offline behavior have a dedicated PWA spec.
+test.use({serviceWorkers: 'block'});
 import { aggregateForecast, currentForecast } from '../lib/weather';
 import { TRANSLATIONS } from '../src/constants/translations';
 import type { Location } from '../src/types';
@@ -32,7 +35,7 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
         sourceUrl:'https://danepubliczne.imgw.pl/apiinfo',warningMap:'https://meteo.imgw.pl/',attribution:'IMGW-PIB (fixture)'}});
     });
     await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({
-      contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0KkAAAAASUVORK5CYII=','base64')
+      contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a36QAAAAASUVORK5CYII=','base64')
     }));
     await page.route('**/api/observations?**',route=>route.fulfill({json:{
       observations:[{source:'IMGW',station:'WROCŁAW-STRACHOWICE',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:10,humidity:82,windSpeed:14,windDirection:270,precipitation:0,precipitationPeriod:'10 min',fieldObservedAt:{temperature:new Date().toISOString()}},{source:'NOAA METAR',station:'EPWR',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:11,humidity:80,humidityDerived:true,windSpeed:18,windDirection:270}],
