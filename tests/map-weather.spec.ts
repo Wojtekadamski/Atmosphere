@@ -2,6 +2,10 @@ import { test, expect } from '@playwright/test';
 import { aggregateForecast, currentForecast } from '../lib/weather.js';
 import type { Location } from '../src/types.js';
 
+// Route-based feature tests must not be controlled by the app's PWA service worker.
+// Actual service worker installation and offline behavior are tested separately in pwa.spec.ts.
+test.use({ serviceWorkers: 'block' });
+
 // External tiles and metadata are intercepted before navigation: never automate scans of real services.
 const location:Location={id:'map-wroclaw',name:'Wrocław',region:'Dolnośląskie',country:'Polska',countryCode:'PL',latitude:51.11,longitude:17.03,timezone:'Europe/Warsaw'};
 const h=Math.floor(Date.now()/3600000)*3600;
@@ -18,7 +22,7 @@ test('mobile map is lazy, model and radar timeline use real returned frames, no 
   const baseZooms=new Set<string>();
   await page.route('https://tile.openstreetmap.org/**',r=>{baseCalls++;baseZooms.add(new URL(r.request().url()).pathname.split('/')[1]);return r.fulfill({contentType:'image/png',body:pixel});});
   await page.route('https://tilecache.rainviewer.com/**',r=>{radarCalls++;return r.fulfill({contentType:'image/png',body:pixel});});
-  await page.route('https://api.rainviewer.com/**',r=>{metadataCalls++;const t=Math.floor(Date.now()/1000)-60;return r.fulfill({json:{host:'https://tilecache.rainviewer.com',generated:t+10,radar:{past:[{time:t-600,path:'/v2/radar/first'},{time:t,path:'/v2/radar/latest'}]}}});});
+  await page.route('https://api.rainviewer.com/**',r=>{metadataCalls++;const t=Math.floor(Date.now()/1000)-60;return r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{host:'https://tilecache.rainviewer.com',generated:t+10,radar:{past:[{time:t-600,path:'/v2/radar/first'},{time:t,path:'/v2/radar/latest'}]}}});});
   // Block all other API routes to avoid any real backend weather calls from optional cards.
   await page.route('**/api/**',r=>r.fulfill({status:503,json:{error:'fixture unavailable'}}));
   await page.route('**/api/weather?**',r=>r.fulfill({json:body}));
