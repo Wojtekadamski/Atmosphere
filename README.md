@@ -49,3 +49,23 @@ Historical forecast verification against observations, validated calibration/wei
 **MET Norway direct service remains disabled by default.** The owner must personally read and accept [Terms of Service](https://api.met.no/doc/TermsOfService) before setting `MET_NORWAY_ENABLED=true` in the Vercel project's environment variables or local process (see [FAQ](https://api.met.no/doc/FAQ)). It is displayed as an external forecast, not an independent extra ensemble member; model provenance may overlap ECMWF. Attribution: [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); converted units and selected valid forecast hour. For serverless scaling the in-process cache and rate limits are not global; add centralized cache/throttling before substantial public traffic.
 
 The client uses a version-independent REST API, which can later power Android/iOS applications. Test six viewport sizes with `npx playwright install chromium` and `npm run test:responsive` after building.
+
+## Install on iPhone / iPad (no Apple developer subscription)
+
+Open the [production site](https://atmosphere-smoky.vercel.app) in Safari,
+select Share → Add to Home Screen, enable Open as Web App if offered, then Add.
+The icon opens Atmosphere in a standalone window. The site also displays an
+installation guide at the bottom of the dashboard. No App Store account or fee
+is required. See [Apple's instructions](https://support.apple.com/guide/iphone/iphea86e5236/ios).
+
+The application shell and icons are cached by a build-versioned service worker.
+Weather, search and GPS API responses are never saved in that cache. Live
+forecasts still require internet; the app tells you when it is offline.
+Favorites and preferences remain local to the browser or installed web app.
+Close and reopen the installed app to pick up a newly deployed shell.
+The CI also runs iPhone-sized layout checks in WebKit. For local checks, run
+`npx playwright install webkit` and `npx playwright test --config=playwright.webkit.config.ts`.
+
+## Android app (APK)
+
+The native Android Studio project is in [`android/`](android/). It loads the same production Atmosphere interface in a restricted HTTPS WebView, with Android location permission and native retry UI. See [Android setup and APK download instructions](docs/android.md), including test APKs through [GitHub Actions](https://github.com/Wojtekadamski/Atmosphere/actions/workflows/android.yml) and permanent release signing without a paid developer account.

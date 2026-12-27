@@ -1,0 +1,132 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      signed_release:
+        description: 'Build signed release APK (requires the Atmosphere signing secrets)'
+        type: boolean
+        default: false
+      publish_release:
+        description: 'Publish the verified signed APK as a GitHub Release (requires signed_release)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+      - name: Verify preinstalled Android SDK 35
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Test, lint, build
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Verify installable APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          mkdir -p apk
+          cp "$APK" apk/Atmosphere-Beta.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atmosphere-Beta-APK
+          path: apk/Atmosphere-Beta.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  signed-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release && github.ref == 'refs/heads/main'
+    needs: debug
+    outputs:
+      release_tag: ${{ steps.apk.outputs.release_tag }}
+      release_version: ${{ steps.apk.outputs.release_version }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@017a9effdb900e5b5b2fddfb590a105619dca3c3 # v4.4.2
+      - name: Verify preinstalled Android SDK 35
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Build signed release
+        id: apk
+        env:
+          ATMOSPHERE_KEYSTORE_B64: ${{ secrets.ATMOSPHERE_ANDROID_KEYSTORE }}
+          ATMOSPHERE_KEYSTORE_PASSWORD: ${{ secrets.ATMOSPHERE_ANDROID_PASSWORD }}
+          ATMOSPHERE_KEY_ALIAS: ${{ secrets.ATMOSPHERE_ANDROID_ALIAS }}
+          ATMOSPHERE_KEY_PASSWORD: ${{ secrets.ATMOSPHERE_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${ATMOSPHERE_KEYSTORE_B64:?Missing Atmosphere keystore}"
+          : "${ATMOSPHERE_KEYSTORE_PASSWORD:?Missing Atmosphere password}"
+          : "${ATMOSPHERE_KEY_ALIAS:?Missing Atmosphere alias}"
+          : "${ATMOSPHERE_KEY_PASSWORD:?Missing Atmosphere key password}"
+          export ATMOSPHERE_KEYSTORE_PATH="$RUNNER_TEMP/atmosphere-release.p12"
+          trap 'rm -f "$ATMOSPHERE_KEYSTORE_PATH"' EXIT
+          umask 077
+          printf '%s' "$ATMOSPHERE_KEYSTORE_B64" | base64 --decode > "$ATMOSPHERE_KEYSTORE_PATH"
+          cd android
+          ./gradlew --no-daemon :app:lintRelease :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          METADATA=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | sed -n '1p')
+          [[ "$METADATA" == "package: name='pl.atmosphere.mobile'"* ]]
+          VERSION_CODE=$(printf '%s' "$METADATA" | sed -n "s/.*versionCode='\([0-9][0-9]*\)'.*/\1/p")
+          VERSION_NAME=$(printf '%s' "$METADATA" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]
+          [[ "$VERSION_NAME" =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+          (( VERSION_CODE <= 2100000000 ))
+          printf 'release_tag=android-v%s-build%s\nrelease_version=%s\n' "$VERSION_NAME" "$VERSION_CODE" "$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          mkdir -p ../apk
+          cp app/build/outputs/apk/release/app-release.apk ../apk/Atmosphere.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Atmosphere-Release-APK
+          path: apk/Atmosphere.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release && inputs.publish_release && github.ref == 'refs/heads/main'
+    needs: signed-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Atmosphere-Release-APK
+          path: apk
+      - name: Publish new immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.signed-release.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.signed-release.outputs.release_version }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^android-v[0-9]+\.[0-9]+\.[0-9]+-build[1-9][0-9]*$ ]]
+          test -s apk/Atmosphere.apk
+          gh release create "$RELEASE_TAG" apk/Atmosphere.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Atmosphere Android $RELEASE_VERSION" \
+            --notes "Signed Atmosphere Android APK. Install this APK to update an existing stable installation. Android verifies the app signature; the weather interface is updated independently on Vercel."

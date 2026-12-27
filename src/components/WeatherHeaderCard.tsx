@@ -49,7 +49,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
       : t.consensusDivergent;
 
   return (
-    <div className="w-full bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-3xl p-4 sm:p-8 shadow-xl border border-slate-800 relative overflow-hidden">
+    <div className="weather-hero w-full bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white rounded-3xl p-4 sm:p-8 shadow-xl border border-slate-800 relative overflow-hidden">
       {/* Subtle Background Glow Elements */}
       <div className="absolute -top-24 -right-24 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -73,7 +73,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="weather-actions flex items-center gap-2">
               <button
                 onClick={() => onToggleFavorite(location)}
                 className={`p-2 rounded-xl transition-all cursor-pointer border ${
@@ -99,7 +99,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
 
           {/* Temperature & Weather Description */}
           <div className="flex flex-wrap items-baseline gap-3 pt-2">
-            <div className="text-4xl sm:text-7xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-blue-200">
+            <div className="text-5xl sm:text-7xl font-black tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-white via-slate-100 to-blue-200">
               {formatTemp(current.temp, tempUnit)}
             </div>
             <div className="space-y-1">
@@ -130,7 +130,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
         {/* Right Side: Quick Current Metrics Grid & Individual Model Mini Badges */}
         <div className="flex flex-col gap-4 min-w-0 w-full lg:w-auto lg:flex-1">
           <div className="grid grid-cols-2 gap-2 sm:gap-3">
-            <div className="bg-slate-800/50 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-700/60">
+            <div className="bg-slate-800/50 backdrop-blur-sm p-3 sm:p-3.5 rounded-2xl border border-slate-700/60">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-400 mb-1">
                 <CloudRain className="w-4 h-4 text-cyan-400" />
                 <span>{t.rainChance} · {current.modelCounts.rainProb}/8</span>
@@ -138,7 +138,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
               <div className="text-xl font-extrabold text-white">{formatMetric(current.rainProb,"%")}</div>
             </div>
 
-            <div className="bg-slate-800/50 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-700/60">
+            <div className="bg-slate-800/50 backdrop-blur-sm p-3 sm:p-3.5 rounded-2xl border border-slate-700/60">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-400 mb-1">
                 <Wind className="w-4 h-4 text-teal-400" />
                 <span>{t.windAndDirection}</span>
@@ -155,7 +155,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
               </div>
             </div>
 
-            <div className="bg-slate-800/50 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-700/60">
+            <div className="bg-slate-800/50 backdrop-blur-sm p-3 sm:p-3.5 rounded-2xl border border-slate-700/60">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-400 mb-1">
                 <Droplets className="w-4 h-4 text-blue-400" />
                 <span>{t.humidity}</span>
@@ -163,7 +163,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
               <div className="text-xl font-extrabold text-white">{formatMetric(current.humidity,"%")}</div>
             </div>
 
-            <div className="bg-slate-800/50 backdrop-blur-sm p-3.5 rounded-2xl border border-slate-700/60">
+            <div className="bg-slate-800/50 backdrop-blur-sm p-3 sm:p-3.5 rounded-2xl border border-slate-700/60">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-400 mb-1">
                 <Layers className="w-4 h-4 text-purple-400" />
                 <span>{t.consensusLabel}</span>
@@ -175,7 +175,7 @@ export const WeatherHeaderCard: React.FC<WeatherHeaderCardProps> = ({
           </div>
 
           {/* Current Temperature by Individual Provider */}
-          <div className="bg-slate-800/30 p-3 rounded-2xl border border-slate-700/40">
+          <div className="hidden sm:block bg-slate-800/30 p-3 rounded-2xl border border-slate-700/40">
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
               {t.individualModelReadings}
             </div>

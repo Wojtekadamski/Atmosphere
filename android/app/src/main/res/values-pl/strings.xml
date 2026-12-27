@@ -1,0 +1,19 @@
+<resources>
+    <string name="error_title">Atmosphere jest niedostępne</string>
+    <string name="error_message">Sprawdź połączenie z internetem i spróbuj ponownie. Aktualne dane pogodowe wymagają połączenia z internetem.</string>
+    <string name="retry">Spróbuj ponownie</string>
+    <string name="open_browser">Otwórz w przeglądarce</string>
+    <string name="browser_missing">Nie znaleziono przeglądarki internetowej.</string>
+    <string name="loading">Ładowanie pogody</string>
+    <string name="native_version">Aplikacja %1$s</string>
+    <string name="check_updates">Sprawdź aktualizacje</string>
+    <string name="update_beta_info">To wersja testowa z osobnym pakietem i podpisem. Wersje testowe pobierzesz z GitHub Actions. Automatyczne sprawdzanie aktualizacji APK działa w osobno podpisanej wersji stabilnej. Aktualizacje strony nadal docierają automatycznie.</string>
+    <string name="update_checking">Sprawdzanie aktualizacji aplikacji…</string>
+    <string name="update_wait">Odczekaj chwilę przed kolejnym sprawdzeniem.</string>
+    <string name="update_error">Nie udało się sprawdzić aktualizacji aplikacji. Spróbuj później.</string>
+    <string name="update_current">Nie znaleziono nowszego zgodnego wydania aplikacji.</string>
+    <string name="update_available">Dostępna aktualizacja aplikacji</string>
+    <string name="update_description">Dostępna jest wersja Atmosphere %1$s. Pobierz plik APK z GitHub w przeglądarce i potwierdź instalację w Androidzie. Dane i interfejs strony aktualizują się niezależnie.</string>
+    <string name="update_later">Później</string>
+    <string name="update_download">Pobierz APK</string>
+</resources>

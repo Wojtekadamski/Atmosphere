@@ -1,0 +1,19 @@
+<resources>
+    <string name="error_title">Atmosphere is unavailable</string>
+    <string name="error_message">Check your internet connection and try again. Current weather data needs an internet connection.</string>
+    <string name="retry">Try again</string>
+    <string name="open_browser">Open in browser</string>
+    <string name="browser_missing">No web browser found.</string>
+    <string name="loading">Loading weather</string>
+    <string name="native_version">App %1$s</string>
+    <string name="check_updates">Check updates</string>
+    <string name="update_beta_info">This is a test build with a separate package and signature. Download test builds from GitHub Actions. Automatic APK update checks are available in the separately signed stable version. Website updates still arrive automatically.</string>
+    <string name="update_checking">Checking for app updates…</string>
+    <string name="update_wait">Please wait a moment before checking again.</string>
+    <string name="update_error">Could not check for app updates. Try again later.</string>
+    <string name="update_current">No newer compatible app release found.</string>
+    <string name="update_available">App update available</string>
+    <string name="update_description">Atmosphere %1$s is available. Download the APK from GitHub in your browser and confirm installation in Android. Website data and interface update independently.</string>
+    <string name="update_later">Later</string>
+    <string name="update_download">Download APK</string>
+</resources>

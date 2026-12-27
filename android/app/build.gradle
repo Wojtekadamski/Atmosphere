@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+def releaseKeystore = providers.environmentVariable('ATMOSPHERE_KEYSTORE_PATH')
+def releasePassword = providers.environmentVariable('ATMOSPHERE_KEYSTORE_PASSWORD')
+def releaseAlias = providers.environmentVariable('ATMOSPHERE_KEY_ALIAS')
+def releaseKeyPassword = providers.environmentVariable('ATMOSPHERE_KEY_PASSWORD')
+def hasReleaseSigning = [releaseKeystore, releasePassword, releaseAlias, releaseKeyPassword].every { it.isPresent() && !it.get().isEmpty() }
+
+android {
+    namespace 'pl.atmosphere.mobile'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'pl.atmosphere.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '1.1.0'
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(releaseKeystore.get())
+                storeType 'PKCS12'
+                storePassword releasePassword.get()
+                keyAlias releaseAlias.get()
+                keyPassword releaseKeyPassword.get()
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+            resValue 'string', 'launcher_name', 'Atmosphere Beta'
+        }
+        release {
+            resValue 'string', 'launcher_name', 'Atmosphere'
+            minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // JVM tests use real JSON; Android supplies org.json at runtime.
+    testImplementation 'org.json:json:20250107'
+}

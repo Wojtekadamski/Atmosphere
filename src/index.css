@@ -1,1 +1,56 @@
 @import "tailwindcss";
+
+/* Web-app layout in Safari's standalone window and landscape notches. */
+html {
+  -webkit-text-size-adjust: 100%;
+  color-scheme: light dark;
+  scroll-padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+body { margin: 0; background: #f8fafc; }
+@media (prefers-color-scheme: dark) { body { background: #020617; } }
+.app-shell { min-height: 100vh; min-height: 100dvh; }
+.app-header {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.app-content, .app-footer {
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+}
+.app-footer { padding-bottom: max(2rem, env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 640px) {
+  .app-content, .app-footer { padding-left: max(1.5rem, env(safe-area-inset-left,0px)); padding-right: max(1.5rem, env(safe-area-inset-right,0px)); }
+}
+@media (min-width: 1024px) {
+  .app-content, .app-footer { padding-left: max(2rem, env(safe-area-inset-left,0px)); padding-right: max(2rem, env(safe-area-inset-right,0px)); }
+}
+@media (max-width: 767px) {
+  /* No sticky two-row header taking up the iPhone's small screen. */
+  .app-header { position: relative; }
+  .city-search input { font-size: 16px; }
+  .app-header button, .weather-actions button, .favorite-chip { min-height: 44px; }
+  .weather-actions button, .city-search button[title="GPS"] { min-width: 44px; }
+  .weather-hero { padding: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+@media (max-width: 639px) {
+  .daily-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label expand" "rain temp";
+    align-items: center;
+    gap: .5rem;
+    padding: .65rem .5rem !important;
+  }
+  .daily-label { grid-area: label; }
+  .daily-expand { grid-area: expand; }
+  .daily-rain { grid-area: rain; gap: .25rem; }
+  .daily-temp { grid-area: temp; gap: .25rem; }
+  .daily-temp > div { width: 2rem; }
+  .daily-temp > span { min-width: 0; }
+}

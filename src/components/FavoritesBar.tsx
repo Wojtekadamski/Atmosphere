@@ -28,7 +28,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({
       <div className="flex items-center gap-2 min-w-max">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
           <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-          <span>{t.favoritesLabel ?? t.favorites}:</span>
+          <span>{t.favoritesLabel ?? t.favorites}</span>
         </div>
         {favorites.map((fav) => {
           const isSelected = currentLocation?.id === fav.id || (
@@ -40,7 +40,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({
             <button
               key={fav.id}
               onClick={() => onSelectFavorite(fav)}
-              className={`group flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+              className={`favorite-chip group flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
                 isSelected
                   ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                   : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/80 hover:border-blue-300 dark:hover:border-blue-700'
