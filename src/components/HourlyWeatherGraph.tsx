@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -11,6 +11,7 @@ import {
   Tooltip,
   CartesianGrid,
   Legend,
+  ReferenceLine,
 } from 'recharts';
 import {
   HourlyPoint,
@@ -30,6 +31,8 @@ import {
   SlidersHorizontal,
   Info,
   Navigation,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface HourlyWeatherGraphProps {
@@ -49,6 +52,17 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
   const t = TRANSLATIONS[activeLang];
   const [viewMode, setViewMode] = useState<GraphViewMode>('combined');
   const [timeRange, setTimeRange] = useState<TimeRange>(24);
+  // A persistent panel instead of a large hover popup on narrow or touch screens.
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 767px), (pointer: coarse)').matches);
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const chartScroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px), (pointer: coarse)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const pl = activeLang === 'pl';
   const [activeProviders, setActiveProviders] = useState<Record<ProviderId, boolean>>({
     ecmwf: true,
     gfs: true,
@@ -103,6 +117,37 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
 
     return formattedItem;
   });
+
+  const selectedIndex = chartData.findIndex(point => point.rawTime === selectedTime);
+  const currentIndex = chartData.findIndex(point => Date.parse(point.rawTime) >= Date.now());
+  const pointIndex = selectedIndex >= 0 ? selectedIndex : Math.max(0, currentIndex);
+  const selectedPoint = chartData[pointIndex];
+  useEffect(() => {
+    if (!compact || !selectedPoint || timeRange === 24) return;
+    // Keep an explicitly selected hour within the horizontally scrollable chart.
+    const frame = requestAnimationFrame(() => {
+      const scroller = chartScroll.current;
+      const line = scroller?.querySelector('.recharts-reference-line-line');
+      if (!scroller || !line) return;
+      const viewport = scroller.getBoundingClientRect();
+      const marker = line.getBoundingClientRect();
+      if (marker.left < viewport.left + 12 || marker.right > viewport.right - 12) {
+        scroller.scrollLeft += marker.left - viewport.left - viewport.width / 2;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compact, selectedPoint?.rawTime, timeRange, viewMode]);
+  const selectIndex = (index: number) => {
+    const point = chartData[Math.min(Math.max(index, 0), chartData.length - 1)];
+    if (point) setSelectedTime(point.rawTime);
+  };
+  const handleChartClick = ({ activeLabel }: { activeLabel?: string | number }) => {
+    if (compact && typeof activeLabel === 'string' && chartData.some(point => point.rawTime === activeLabel)) {
+      setSelectedTime(activeLabel);
+    }
+  };
+  const formatAxisNumber = (value: number) => Number.isFinite(value)
+    ? String(Math.round(value * 10) / 10) : '—';
 
   const toggleProvider = (id: ProviderId) => {
     setActiveProviders((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -327,14 +372,14 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
       )}
 
       {/* Chart Canvas Container */}
-      <div className="w-full min-w-0 pt-2 overflow-x-auto" data-testid="hourly-chart-scroll" tabIndex={0} aria-label={t.graphTitle}>
+      <div ref={chartScroll} className="w-full min-w-0 pt-2 overflow-x-auto" data-testid="hourly-chart-scroll" tabIndex={0} aria-label={t.graphTitle}>
         <div
           className="h-[300px] sm:h-[400px] w-full"
           style={{ minWidth: timeRange === 24 ? 0 : filteredHourly.length * 16 }}
         >
           <ResponsiveContainer width="100%" height="100%">
           {viewMode === 'combined' ? (
-            <ComposedChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+            <ComposedChart data={chartData} onClick={handleChartClick} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="rainGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.6} />
@@ -356,14 +401,17 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
               />
               <YAxis
                 yAxisId="left"
+                width={43}
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                unit={`°`}
+                unit="°"
+                tickFormatter={formatAxisNumber}
                 domain={['dataMin - 2', 'dataMax + 2']}
               />
               <YAxis
                 yAxisId="right"
+                width={39}
                 orientation="right"
                 tick={{ fontSize: 11, fill: '#06b6d4' }}
                 axisLine={false}
@@ -371,7 +419,8 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 unit="%"
                 domain={[0, 100]}
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip trigger={compact ? 'click' : 'hover'} content={compact ? () => null : <CustomTooltip />} wrapperStyle={compact ? { display: 'none' } : undefined} />
+              {compact && selectedPoint && <ReferenceLine x={selectedPoint.rawTime} yAxisId="left" stroke="#60a5fa" strokeDasharray="4 3" strokeWidth={1.5} />}
               <Legend
                 wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
                 formatter={(value) => <span className="text-slate-700 dark:text-slate-300 font-medium">{value}</span>}
@@ -398,7 +447,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
               />
             </ComposedChart>
           ) : viewMode === 'aggregated' ? (
-            <AreaChart data={chartData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+            <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="bandGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.4} />
@@ -415,14 +464,16 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
-                width={35}
+                width={43}
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                unit={`°`}
+                unit="°"
+                tickFormatter={formatAxisNumber}
                 domain={['dataMin - 2', 'dataMax + 2']}
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip trigger={compact ? 'click' : 'hover'} content={compact ? () => null : <CustomTooltip />} wrapperStyle={compact ? { display: 'none' } : undefined} />
+              {compact && selectedPoint && <ReferenceLine x={selectedPoint.rawTime} stroke="#60a5fa" strokeDasharray="4 3" strokeWidth={1.5} />}
               {/* Shaded Area showing Min-Max Model Spread Band */}
               <Area
                 type="monotone"
@@ -442,7 +493,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
               />
             </AreaChart>
           ) : viewMode === 'all' ? (
-            <ComposedChart data={chartData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+            <ComposedChart data={chartData} onClick={handleChartClick} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.15} />
               <XAxis
                 dataKey="rawTime"
@@ -453,14 +504,16 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
-                width={35}
+                width={43}
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                unit={`°`}
+                unit="°"
+                tickFormatter={formatAxisNumber}
                 domain={['dataMin - 2', 'dataMax + 2']}
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip trigger={compact ? 'click' : 'hover'} content={compact ? () => null : <CustomTooltip />} wrapperStyle={compact ? { display: 'none' } : undefined} />
+              {compact && selectedPoint && <ReferenceLine x={selectedPoint.rawTime} stroke="#60a5fa" strokeDasharray="4 3" strokeWidth={1.5} />}
               <Legend
                 wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }}
                 formatter={(value) => <span className="text-slate-700 dark:text-slate-300 font-semibold">{value}</span>}
@@ -484,7 +537,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
               })}
             </ComposedChart>
           ) : viewMode === 'rain' ? (
-            <AreaChart data={chartData} margin={{ top: 10, right: 15, left: 0, bottom: 0 }}>
+            <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="rainAreaGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.7} />
@@ -500,25 +553,20 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
-              <YAxis
-                width={40}
-                tick={{ fontSize: 11, fill: '#06b6d4', fontWeight: 600 }}
-                axisLine={false}
-                tickLine={false}
-                tickFormatter={(val) => `${val}%`}
-                domain={[0, 100]}
-              />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip trigger={compact ? 'click' : 'hover'} content={compact ? () => null : <CustomTooltip />} wrapperStyle={compact ? { display: 'none' } : undefined} />
+              {compact && selectedPoint && <ReferenceLine x={selectedPoint.rawTime} yAxisId="left" stroke="#60a5fa" strokeDasharray="4 3" strokeWidth={1.5} />}
               <YAxis
                 yAxisId="left"
+                width={43}
                 tick={{ fontSize: 11, fill: '#22d3ee', fontWeight: 600 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(val) => `${val} mm`}
+                tickFormatter={(val) => `${formatAxisNumber(val)} mm`}
                 domain={[0, 'dataMax + 2']}
               />
               <YAxis
                 yAxisId="right"
+                width={39}
                 orientation="right"
                 tick={{ fontSize: 11, fill: '#0891b2' }}
                 axisLine={false}
@@ -546,7 +594,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
               />
             </AreaChart>
           ) : (
-            <AreaChart data={chartData} margin={{ top: 10, right: 15, left: 5, bottom: 0 }}>
+            <AreaChart data={chartData} onClick={handleChartClick} margin={{ top: 10, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="windAreaGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#0d9488" stopOpacity={0.7} />
@@ -567,10 +615,11 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#0d9488', fontWeight: 600 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(val) => `${val} ${windUnit === 'mph' ? 'mph' : 'km/h'}`}
+                tickFormatter={(val) => `${formatAxisNumber(val)} ${windUnit === 'mph' ? 'mph' : 'km/h'}`}
                 domain={[0, 'dataMax + 5']}
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip trigger={compact ? 'click' : 'hover'} content={compact ? () => null : <CustomTooltip />} wrapperStyle={compact ? { display: 'none' } : undefined} />
+              {compact && selectedPoint && <ReferenceLine x={selectedPoint.rawTime} stroke="#60a5fa" strokeDasharray="4 3" strokeWidth={1.5} />}
               <Area
                 type="monotone"
                 dataKey="windSpeed"
@@ -585,9 +634,58 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
       </div>
     </div>
 
+      {compact && selectedPoint && (
+        <section data-testid="hourly-touch-details" className="min-w-0 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" aria-label={pl ? 'Poprzednia godzina' : 'Previous hour'} onClick={() => selectIndex(pointIndex - 1)} disabled={pointIndex === 0} className="min-w-11 min-h-11 rounded-xl bg-white dark:bg-slate-700 flex items-center justify-center disabled:opacity-40"><ChevronLeft className="w-5 h-5" /></button>
+            <div className="text-center min-w-0">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{pl ? 'Wybrana godzina' : 'Selected hour'}</p>
+              <p data-testid="hourly-selected-time" className="text-sm font-bold break-words">{selectedPoint.formattedDate}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{selectedPoint.weatherDescription}</p>
+            </div>
+            <button type="button" aria-label={pl ? 'Następna godzina' : 'Next hour'} onClick={() => selectIndex(pointIndex + 1)} disabled={pointIndex >= chartData.length - 1} className="min-w-11 min-h-11 rounded-xl bg-white dark:bg-slate-700 flex items-center justify-center disabled:opacity-40"><ChevronRight className="w-5 h-5" /></button>
+          </div>
+          <input type="range" min={0} max={Math.max(0, chartData.length - 1)} step={1} value={pointIndex} onChange={event => selectIndex(Number(event.target.value))}
+            aria-label={pl ? 'Wybierz godzinę prognozy' : 'Choose forecast hour'} aria-valuetext={selectedPoint.formattedDate}
+            className="w-full min-h-10 accent-blue-600" />
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              [t.avgTempLabel, formatMetric(selectedPoint.averageTemp, "°" + tempUnit), "text-blue-600 dark:text-blue-400"],
+              [t.rainProbLabel, formatMetric(selectedPoint.averageRainProb, "%"), "text-cyan-700 dark:text-cyan-400"],
+              [t.avgRainAmount, formatMetric(selectedPoint.averageRainAmount, " mm"), "text-cyan-700 dark:text-cyan-300"],
+              [t.avgWindLabel, formatWind(selectedPoint.rawWindSpeed, windUnit), "text-teal-700 dark:text-teal-400"],
+            ].map(([label, value, color]) => (
+              <div key={label} className="min-w-0 rounded-xl bg-white dark:bg-slate-900 p-2.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 break-words">{label}</p>
+                <p className={`text-base font-bold break-words ${color}`}>{value}</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.modelAvailability}: {selectedPoint.modelCounts.temperature}/8 · {t.rainProbLabel}: {selectedPoint.modelCounts.rainProb}/8</p>
+          <details className="rounded-xl border border-slate-200 dark:border-slate-700">
+            <summary className="min-h-11 cursor-pointer px-3 py-3 text-sm font-semibold">{t.providerComparison}</summary>
+            <div className="px-2 pb-2 space-y-2" data-testid="hourly-provider-details">
+              {Object.entries(WEATHER_PROVIDERS).map(([id, provider]) => {
+                const value: ProviderHourData | undefined = selectedPoint.providers[id];
+                if (!value) return null;
+                return <div key={id} className="rounded-xl bg-white dark:bg-slate-900 p-2.5">
+                  <div className="flex items-center gap-2 mb-1 text-xs font-bold"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: provider.color }} />{provider.shortName}</div>
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-xs">
+                    <span>{formatMetric(formatTempNumber(value.temp, tempUnit), "°"+tempUnit)}</span>
+                    <span className="text-cyan-700 dark:text-cyan-400">{formatMetric(value.rainProb, "%")}</span>
+                    <span className="text-sky-700 dark:text-sky-300">{formatMetric(value.rainAmount, " mm")}</span>
+                    <span className="text-teal-700 dark:text-teal-400">{formatWind(value.windSpeed, windUnit)}</span>
+                  </div>
+                </div>;
+              })}
+            </div>
+          </details>
+        </section>
+      )}
+
       <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 p-3 rounded-2xl border border-slate-100 dark:border-slate-800">
         <Info className="w-4 h-4 text-blue-500 shrink-0" />
-        <span>{t.proTip}</span>
+        <span>{compact ? (pl ? 'Dotknij wykresu lub przesuń suwak, aby wybrać godzinę. Rozwiń porównanie modeli pod wykresem.' : 'Tap the graph or move the slider to select an hour. Expand the model comparison below the graph.') : t.proTip}</span>
       </div>
     </div>
   );

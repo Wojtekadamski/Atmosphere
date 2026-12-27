@@ -43,6 +43,36 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
       return clipped?[]:[{tag:el.tagName,cls:String(el.className).slice(0,100),right:Math.round(r.right),width:Math.round(r.width),text:el.textContent?.slice(0,60)}];
     }).slice(0,20)));
     expect(await overflow()).toBeLessThanOrEqual(2);
+    if(width < 768) {
+      const touchPanel=page.getByTestId('hourly-touch-details');
+      await expect(touchPanel).toBeVisible();
+      const selected=page.getByTestId('hourly-selected-time');
+      const initial=await selected.textContent();
+      await page.getByRole('button',{name:'Następna godzina'}).click();
+      await expect(selected).not.toHaveText(initial!);
+      const chart=page.getByTestId('hourly-chart-scroll');
+      const grid=chart.locator('.recharts-cartesian-grid').first();
+      await grid.scrollIntoViewIfNeeded();
+      const box=await grid.boundingBox();
+      expect(box).not.toBeNull();
+      const previous=await selected.textContent();
+      const x=box!.x + box!.width * .80, y=box!.y+box!.height*.5;
+      if(await page.evaluate(()=>navigator.maxTouchPoints>0)) await page.touchscreen.tap(x,y);
+      else await page.mouse.click(x,y);
+      await expect(selected).not.toHaveText(previous!);
+      const chosen=await selected.textContent();
+      const slider=touchPanel.getByRole('slider');
+      await slider.focus();
+      await slider.press('ArrowLeft');
+      await expect(selected).not.toHaveText(chosen!);
+      await expect(chart.locator('.recharts-tooltip-wrapper')).not.toBeVisible();
+      const ticks=await chart.locator('.recharts-yAxis .recharts-cartesian-axis-tick-value').allTextContents();
+      expect(ticks.every(tick=>tick.length<=8)).toBe(true);
+      await touchPanel.locator('summary').click();
+      await expect(touchPanel.getByTestId('hourly-provider-details')).toBeVisible();
+      expect(await overflow()).toBeLessThanOrEqual(2);
+      await touchPanel.locator('summary').click();
+    }
     await page.getByRole('button',{name:TRANSLATIONS.pl.viewAllProviders,exact:true}).click();
     await expect(page.locator('.recharts-wrapper').first()).toBeVisible();
     expect(await overflow()).toBeLessThanOrEqual(2);
