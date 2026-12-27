@@ -39,6 +39,20 @@ W GitHub **Settings → Secrets and variables → Actions → New repository sec
 - `ATMOSPHERE_ANDROID_ALIAS` — `atmosphere`.
 - `ATMOSPHERE_ANDROID_KEY_PASSWORD` — dla PKCS12 zwykle to samo hasło.
 
-Nie umieszczaj klucza ani haseł w kodzie, repozytorium lub wiadomości. Uruchom ręcznie workflow **Android APK** na `main` z zaznaczoną opcją `signed_release`. Po sukcesie pobierz artefakt **Atmosphere-Release-APK**, zawierający podpisany `Atmosphere.apk`. Można go następnie opublikować jako asset GitHub Release. Workflow sam nie publikuje wydania.
+Nie umieszczaj klucza ani haseł w kodzie, repozytorium lub wiadomości. Uruchom ręcznie workflow **Android APK** na `main` z zaznaczoną opcją `signed_release`. Po sukcesie pobierz artefakt **Atmosphere-Release-APK**, zawierający podpisany `Atmosphere.apk`. Jeśli chcesz jednocześnie opublikować stabilną wersję wykrywaną przez aplikację, zaznacz także `publish_release`. Workflow sprawdzi podpis i metadane APK, utworzy tag zgodny z numerem kompilacji oraz opublikuje plik `Atmosphere.apk`. Bez tej opcji będzie tylko artefakt do pobrania. Jeśli wydanie o tym tagu istnieje, komenda nie zastąpi go.
 
 Przed każdą kolejną kompilacją stabilną zwiększ `versionCode` i zmień `versionName` w `android/app/build.gradle`. Kolejne wydanie musi być podpisane tym samym kluczem, aby Android mógł zachować dane przy aktualizacji.
+
+## Aktualizacje aplikacji
+
+Interfejs i funkcje pogodowe po wdrożeniu w Vercel aktualizują się niezależnie od APK (po ponownym uruchomieniu aplikacji). Zmiana samej aplikacji Android, np. uprawnień, mechanizmu aktualizacji czy ikony, wymaga nowej instalacji APK.
+
+Stabilna wersja od 1.1.0 automatycznie sprawdza aktualizacje przy uruchomieniu, najwyżej raz na dobę. Można je również sprawdzić ręcznie przyciskiem **Sprawdź aktualizacje** na dole ekranu. W razie dostępnej aktualizacji przycisk **Pobierz APK** otwiera plik z zaufanego wydania GitHub w przeglądarce. Android sam wymaga potwierdzenia instalacji oraz zgodnego podpisu aplikacji; nic nie instaluje się w tle. Brak internetu nie przerywa automatycznego sprawdzania pogody ani nie wyświetla błędu aktualizacji. Wersja Beta nie miesza kanałów i nie proponuje instalacji wersji stabilnej, ponieważ ma oddzielny identyfikator oraz podpis.
+
+Aby mechanizm wykrył nowe natywne wydanie, opublikuj stabilne GitHub Release (nie draft, nie prerelease) z:
+
+- tagiem `android-v<versionName>-build<versionCode>`, np. `android-v1.1.0-build2`;
+- podpisanym plikiem `Atmosphere.apk` (dokładnie ta nazwa);
+- wersją i numerem kompilacji w pliku APK zgodnymi z tagiem, oraz tym samym kluczem Atmosphere co poprzednia stabilna wersja.
+
+Aplikacja porównuje rosnący numer kompilacji (Android `versionCode`), a nie tekstową nazwę wersji, i sprawdza do 30 najnowszych wydań w publicznym repozytorium. Sam artefakt z Actions nie jest wydaniem i nie zostanie wykryty. Publikacja musi nastąpić po weryfikacji podpisanego APK; nie udostępniaj plików debug jako stabilne.

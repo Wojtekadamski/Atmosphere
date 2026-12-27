@@ -2,6 +2,10 @@ package pl.atmosphere.mobile;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.res.Configuration;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -12,9 +16,11 @@ import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
@@ -34,21 +40,52 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public final class MainActivity extends Activity {
     private static final int REQUEST_LOCATION = 100;
+    private static final long AUTO_UPDATE_INTERVAL = 24 * 60 * 60 * 1000L;
+    private static final long MANUAL_UPDATE_INTERVAL = 30_000L;
+    private final ExecutorService updateExecutor = Executors.newSingleThreadExecutor();
     private FrameLayout root;
+    private FrameLayout content;
     private WebView web;
     private ProgressBar progress;
     private LinearLayout errorView;
     private boolean failed;
     private String pendingOrigin;
     private GeolocationPermissions.Callback pendingLocation;
+    private boolean updateRunning;
+    private boolean manualRequested;
+    private boolean autoAttempted;
+    private boolean activityVisible;
+    private boolean activityDestroyed;
+    private boolean cachedCheck;
+    private ReleaseUpdates.Release cachedUpdate;
+    private long lastCheckElapsed = -MANUAL_UPDATE_INTERVAL;
+    private AlertDialog updateDialog;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.surface));
         setContentView(root);
+        boolean lightBars = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+            != Configuration.UI_MODE_NIGHT_YES;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(lightBars ? mask : 0, mask);
+            }
+        } else {
+            // The navigation-bar theme attribute needs API 27; the flag works on API 26.
+            int flags = getWindow().getDecorView().getSystemUiVisibility();
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(lightBars ? flags | mask : flags & ~mask);
+        }
 
         // Reserve system bars, display cutouts and the keyboard on edge-to-edge Android.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -64,15 +101,22 @@ public final class MainActivity extends Activity {
             root.requestApplyInsets();
         }
 
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.VERTICAL);
+        root.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        content = new FrameLayout(this);
+        shell.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        createUpdateFooter(shell);
+
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.surface));
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(web, new FrameLayout.LayoutParams(-1, -1));
         configureWebView();
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         progress.setContentDescription(getString(R.string.loading));
-        root.addView(progress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
+        content.addView(progress, new FrameLayout.LayoutParams(-1, dp(4), Gravity.TOP));
         createErrorView();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -82,6 +126,134 @@ public final class MainActivity extends Activity {
 
         // Intentionally load the known origin rather than any URL in the launch intent.
         openHome();
+    }
+
+    private void createUpdateFooter(LinearLayout shell) {
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(12), 0, dp(6), 0);
+        footer.setBackgroundColor(getColor(R.color.surface));
+        TextView version = new TextView(this);
+        version.setTextColor(getColor(R.color.subtitle));
+        version.setTextSize(12);
+        String versionName = "";
+        try {
+            versionName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {}
+        version.setText(getString(R.string.native_version, versionName));
+        footer.addView(version, new LinearLayout.LayoutParams(0, -2, 1));
+        Button check = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        check.setText(R.string.check_updates);
+        check.setTextSize(12);
+        check.setAllCaps(false);
+        check.setMinHeight(dp(48));
+        check.setOnClickListener(v -> checkForUpdate(true));
+        footer.addView(check, new LinearLayout.LayoutParams(-2, dp(48)));
+        shell.addView(footer, new LinearLayout.LayoutParams(-1, dp(48)));
+    }
+
+    private long installedVersionCode() throws PackageManager.NameNotFoundException {
+        PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return info.getLongVersionCode();
+        return info.versionCode;
+    }
+
+    private void checkForUpdate(boolean manual) {
+        if (!ReleaseUpdates.STABLE_PACKAGE.equals(getPackageName())) {
+            if (manual) {
+                new AlertDialog.Builder(this).setTitle(R.string.check_updates)
+                    .setMessage(R.string.update_beta_info).setPositiveButton(android.R.string.ok, null).show();
+            }
+            return;
+        }
+        if (updateRunning) {
+            if (manual) {
+                manualRequested = true;
+                Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+
+        SharedPreferences prefs = getSharedPreferences("android_updates", MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        long lastAttempt = prefs.getLong("last_attempt", 0L);
+        if (!manual && lastAttempt > 0 && now >= lastAttempt &&
+            now - lastAttempt < AUTO_UPDATE_INTERVAL) return;
+
+        if (manual && ((lastAttempt > 0 && now >= lastAttempt && now - lastAttempt < MANUAL_UPDATE_INTERVAL)
+            || SystemClock.elapsedRealtime() - lastCheckElapsed < MANUAL_UPDATE_INTERVAL)) {
+            if (cachedCheck) showUpdateResult(cachedUpdate, true);
+            else Toast.makeText(this, R.string.update_wait, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final long installed;
+        try {
+            installed = installedVersionCode();
+        } catch (PackageManager.NameNotFoundException ignored) {
+            if (manual) Toast.makeText(this, R.string.update_error, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        prefs.edit().putLong("last_attempt", now).apply();
+        lastCheckElapsed = SystemClock.elapsedRealtime();
+        updateRunning = true;
+        manualRequested = manual;
+        cachedCheck = false;
+        if (manual) Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show();
+        updateExecutor.execute(() -> {
+            ReleaseUpdates.Release result = null;
+            boolean success = false;
+            try {
+                result = ReleaseUpdates.fetch(installed);
+                success = true;
+            } catch (Exception ignored) {
+                // A failed check must not interrupt weather data or produce an automatic warning.
+            }
+            final ReleaseUpdates.Release release = result;
+            final boolean ok = success;
+            runOnUiThread(() -> {
+                updateRunning = false;
+                boolean explicit = manualRequested;
+                manualRequested = false;
+                if (activityDestroyed || isFinishing()) return;
+                cachedCheck = ok;
+                cachedUpdate = release;
+                if (!activityVisible) return;
+                if (ok) showUpdateResult(release, explicit);
+                else if (explicit) Toast.makeText(this, R.string.update_error, Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void showUpdateResult(ReleaseUpdates.Release release, boolean explicit) {
+        if (release == null) {
+            if (explicit) Toast.makeText(this, R.string.update_current, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (updateDialog != null && updateDialog.isShowing()) return;
+        updateDialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.update_available)
+            .setMessage(getString(R.string.update_description, release.versionName))
+            .setNegativeButton(R.string.update_later, null)
+            .setPositiveButton(R.string.update_download, (dialog, which) -> openBrowser(release.downloadUrl))
+            .create();
+        updateDialog.show();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        activityVisible = true;
+        if (!autoAttempted) {
+            autoAttempted = true;
+            checkForUpdate(false);
+        }
+    }
+
+    @Override protected void onPause() {
+        activityVisible = false;
+        super.onPause();
     }
 
     private int dp(int value) {
@@ -222,7 +394,7 @@ public final class MainActivity extends Activity {
         browser.setOnClickListener(v -> openBrowser(OriginPolicy.HOME));
         errorView.addView(browser);
         errorView.setVisibility(View.GONE);
-        root.addView(errorView, new FrameLayout.LayoutParams(-1, -1));
+        content.addView(errorView, new FrameLayout.LayoutParams(-1, -1));
     }
 
     private void showError() {
@@ -264,10 +436,13 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        activityDestroyed = true;
+        updateExecutor.shutdownNow();
+        if (updateDialog != null) updateDialog.dismiss();
         resolveLocation(false);
         if (web != null) {
             web.stopLoading();
-            root.removeView(web);
+            content.removeView(web);
             web.destroy();
         }
         super.onDestroy();
