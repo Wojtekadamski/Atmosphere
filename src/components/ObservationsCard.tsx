@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Radio, MapPin, Clock, AlertTriangle } from 'lucide-react';
 import type { CurrentConditions, IndependentSources, Language, Location, StationObservation, TempUnit, WindUnit } from '../types';
 import { formatTemp, formatWind, formatMetric, getWindCardinal } from '../utils/formatters';
@@ -9,6 +9,10 @@ interface Props {
   lang: Language;
   tempUnit: TempUnit;
   windUnit: WindUnit;
+  data: IndependentSources | null;
+  loading: boolean;
+  error: boolean;
+  onRefresh: () => void;
 }
 
 const labels = {
@@ -28,24 +32,8 @@ const labels = {
     valid:'Valid at', fetched:'Fetched', processed:'Units converted and forecast hour selected.', refresh:'Refresh observations' },
 };
 
-export function ObservationsCard({location,current,lang,tempUnit,windUnit}:Props) {
+export function ObservationsCard({location,current,lang,tempUnit,windUnit,data,loading,error,onRefresh}:Props) {
   const t=labels[lang];
-  const [data,setData]=useState<IndependentSources|null>(null);
-  const [error,setError]=useState(false);
-  const [loading,setLoading]=useState(true);
-  const [refresh,setRefresh]=useState(0);
-  const key=`${location.latitude},${location.longitude}`;
-  useEffect(()=>{
-    const controller=new AbortController();
-    setData(null);setError(false);setLoading(true);
-    const p=new URLSearchParams({lat:String(location.latitude),lon:String(location.longitude)});
-    fetch(`/api/observations?${p}`,{signal:controller.signal,cache:'no-store'}).then(async r=>{
-      if(!r.ok) throw new Error('station data unavailable');
-      const body:IndependentSources=await r.json();
-      if(!controller.signal.aborted) setData(body);
-    }).catch(()=>{if(!controller.signal.aborted)setError(true);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-    return ()=>controller.abort();
-  },[key,refresh]);
   const formatTime=(time:string)=>new Intl.DateTimeFormat(lang,{timeZone:location.timezone,dateStyle:'short',timeStyle:'short'}).format(new Date(time));
   const unitDelta = (v:number) => Math.round(v*(tempUnit==='F'?1.8:1)*10)/10;
   const fieldTime=(o:StationObservation,field:keyof NonNullable<StationObservation['fieldObservedAt']>)=>
@@ -71,7 +59,7 @@ export function ObservationsCard({location,current,lang,tempUnit,windUnit}:Props
   return <section className="w-full min-w-0 bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-8 border border-slate-200 dark:border-slate-800 space-y-4" aria-label={t.title}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-bold flex items-center gap-2"><Radio className="w-5 h-5 shrink-0 text-teal-500"/>{t.title}</h2>
-      <button onClick={()=>setRefresh(x=>x+1)} disabled={loading} className="px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-50">{t.refresh}</button>
+      <button onClick={onRefresh} disabled={loading} className="px-3 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800 disabled:opacity-50">{t.refresh}</button>
     </div>
     <p className="text-xs text-slate-500">{t.subtitle}</p>
     {loading&&<p className="text-sm text-slate-500" role="status">{t.loading}</p>}

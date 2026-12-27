@@ -23,6 +23,18 @@ export interface WeatherProvider {
   description: string;
 }
 
+// Additional hourly fields from the actual Open-Meteo model responses.
+export type AdvancedMetricKey = 'dewPoint' | 'pressureMsl' | 'uvIndex' | 'visibility' | 'windGusts';
+export type AdvancedProviderData = Record<AdvancedMetricKey, number | null>;
+export interface AdvancedMetric {
+  mean: number | null;
+  min: number | null;
+  max: number | null;
+  count: number;
+  models: ProviderId[];
+}
+export type AdvancedWeatherMetrics = Record<AdvancedMetricKey, AdvancedMetric>;
+
 // A null is unavailable data, not a zero or an inferred value.
 export interface ProviderHourData {
   temp: number | null;
@@ -32,6 +44,9 @@ export interface ProviderHourData {
   humidity: number | null;
   windSpeed: number | null;
   windDirection: number | null;
+  // Optional for compatibility with stored forecasts and clients predating this feature.
+  // dewPoint °C, pressureMsl hPa, uvIndex unitless, visibility m, windGusts km/h.
+  advanced?: AdvancedProviderData;
 }
 
 export interface ModelCounts {
@@ -62,6 +77,7 @@ export interface HourlyPoint {
   averageWindDirection: number | null;
   weatherCode: number | null;
   modelCounts: ModelCounts;
+  advanced?: AdvancedWeatherMetrics;
 }
 
 export interface DailyPoint {
@@ -87,6 +103,7 @@ export interface CurrentConditions {
   providerTemps: Record<ProviderId, number | null>;
   spreadDeg: number | null;
   modelCounts: ModelCounts;
+  advanced?: AdvancedWeatherMetrics;
 }
 
 export interface WeatherAggregatedData {

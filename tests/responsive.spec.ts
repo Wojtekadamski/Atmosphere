@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+// Keep mocked API/third-party requests deterministic across Chromium/WebKit.
+// Real service-worker installation and offline behavior have a dedicated PWA spec.
+test.use({serviceWorkers: 'block'});
 import { aggregateForecast, currentForecast } from '../lib/weather';
 import { TRANSLATIONS } from '../src/constants/translations';
 import type { Location } from '../src/types';
@@ -13,6 +16,7 @@ const forecast = aggregateForecast({timezone:location.timezone,hourly:{
   precipitation_ecmwf_ifs025:time.map((_,i)=>i%3/10),
   wind_speed_10m_ecmwf_ifs025:time.map(()=>10),wind_direction_10m_ecmwf_ifs025:time.map(()=>359),
   weather_code_best_match:time.map(()=>2),
+  pressure_msl_ecmwf_ifs025:time.map(()=>1020),dew_point_2m_ecmwf_ifs025:time.map(()=>6.3),uv_index_gfs_seamless:time.map(()=>1.2),visibility_ukmo_seamless:time.map(()=>8000),wind_gusts_10m_ecmwf_ifs025:time.map(()=>19),
 }});
 const body={location,current:currentForecast(forecast.hourly),hourly:forecast.hourly,daily:forecast.daily,fetchedAt:forecast.fetchedAt};
 
@@ -21,6 +25,18 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
     await page.setViewportSize({width,height});
     await page.addInitScript(loc=>{localStorage.setItem('atmosphere_selected_location', JSON.stringify(loc));localStorage.setItem('atmosphere_lang','pl');},location);
     await page.route('**/api/weather?**',route=>route.fulfill({json:body}));
+    // Never use live official warning, radar or basemap services in UI tests.
+    let warningsRequests=0;
+    await page.route('**/api/warnings?**',route=>{
+      warningsRequests++;
+      return route.fulfill({json:{status:'available',countyCode:'0264',checkedAt:new Date().toISOString(),
+        warnings:[{id:'fixture',event:'Testowe oblodzenie',degree:1,text:'Dane testowe, nie prawdziwe ostrzeżenie.',comment:'',office:'Test',probability:80,
+        validFrom:new Date(Date.now()-3600000).toISOString(),validUntil:new Date(Date.now()+3600000).toISOString(),publishedAt:new Date().toISOString()}],
+        sourceUrl:'https://danepubliczne.imgw.pl/apiinfo',warningMap:'https://meteo.imgw.pl/',attribution:'IMGW-PIB (fixture)'}});
+    });
+    await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({
+      contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a36QAAAAASUVORK5CYII=','base64')
+    }));
     await page.route('**/api/observations?**',route=>route.fulfill({json:{
       observations:[{source:'IMGW',station:'WROCŁAW-STRACHOWICE',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:10,humidity:82,windSpeed:14,windDirection:270,precipitation:0,precipitationPeriod:'10 min',fieldObservedAt:{temperature:new Date().toISOString()}},{source:'NOAA METAR',station:'EPWR',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:11,humidity:80,humidityDerived:true,windSpeed:18,windDirection:270}],
       imgw:{status:'available',attribution:'Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.',warningMap:'https://meteo.imgw.pl/',sourceUrl:'https://danepubliczne.imgw.pl/apiinfo'},
@@ -30,8 +46,18 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
     const errors:string[]=[];page.on('pageerror',err=>errors.push(err.message));
     await page.goto('/');
     await expect(page.getByRole('heading',{name:'Wrocław'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Prognoza a rzeczywistość'})).toHaveCount(0);
+    await page.getByRole('button',{name:'Analiza',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Prognoza a rzeczywistość'})).toBeVisible();
     await expect(page.getByText('WROCŁAW-STRACHOWICE',{exact:false})).toBeVisible();
+    if(width === 375) {
+      const advanced=page.getByTestId('advanced-weather');
+      await advanced.locator('summary').click();
+      await expect(advanced.locator('[data-metric="pressureMsl"]')).toContainText('hPa');
+      await expect(advanced.locator('[data-metric="pressureMsl"]')).not.toHaveText('—');
+      await expect(page.getByRole('heading',{name:'Trafność modeli w czasie'})).toBeVisible();
+    }
+    await page.getByRole('button',{name:'Prognoza',exact:true}).click();
     await expect(page.getByTestId('hourly-chart-scroll')).toBeVisible();
     await expect(page.locator('.recharts-wrapper').first()).toBeVisible();
     // The main page must fit the viewport; only the forecast strip and long-range graph may scroll internally.
@@ -43,6 +69,38 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
       return clipped?[]:[{tag:el.tagName,cls:String(el.className).slice(0,100),right:Math.round(r.right),width:Math.round(r.width),text:el.textContent?.slice(0,60)}];
     }).slice(0,20)));
     expect(await overflow()).toBeLessThanOrEqual(2);
+    if(width === 375) {
+      await page.getByRole('button',{name:'Ustawienia',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Ustawienia aplikacji'})).toBeVisible();
+      await page.getByLabel('Motyw',{exact:true}).selectOption('dark');
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await page.getByLabel('Obserwacje stacji',{exact:true}).check();
+      await page.getByRole('button',{name:'Prognoza',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Prognoza a rzeczywistość'})).toBeVisible();
+      await page.reload();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      await expect(page.getByRole('heading',{name:'Prognoza a rzeczywistość'})).toBeVisible();
+      await page.getByRole('button',{name:'Ustawienia',exact:true}).click();
+      await page.getByLabel('Motyw',{exact:true}).selectOption('system');
+      await page.getByLabel('Obserwacje stacji',{exact:true}).uncheck();
+      await page.getByRole('button',{name:'Prognoza',exact:true}).click();
+      expect(warningsRequests).toBe(0);
+      await page.getByRole('button',{name:'Alerty',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Alerty pogodowe'})).toBeVisible();
+      await expect(page.getByText('Testowe oblodzenie',{exact:false})).toBeVisible();
+      if(await page.getByRole('button',{name:'Dodaj do ulubionych',exact:true}).count()) await page.getByRole('button',{name:'Dodaj do ulubionych',exact:true}).click();
+      await page.getByText('Ustawienia alertów',{exact:true}).click();
+      const threshold=page.getByLabel('Średnia prędkość wiatru ≥ (km/h)');
+      await threshold.fill('5');
+      await threshold.blur();
+      await page.getByRole('button',{name:'Prognoza',exact:true}).click();
+      await expect(page.getByRole('button',{name:/Moje alerty z prognozy.*Silny wiatr/})).toBeVisible();
+      await page.getByRole('button',{name:'Mapa',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Mapa pogody'})).toBeVisible();
+      await expect(page.locator('.leaflet-container')).toBeVisible();
+      expect(await overflow()).toBeLessThanOrEqual(2);
+      await page.getByRole('button',{name:'Prognoza',exact:true}).click();
+    }
     if(width < 768) {
       const touchPanel=page.getByTestId('hourly-touch-details');
       await expect(touchPanel).toBeVisible();

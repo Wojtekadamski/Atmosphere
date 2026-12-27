@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, Plus, Trash2 } from 'lucide-react';
+import { Star, Plus } from 'lucide-react';
 import { Location, Language } from '../types';
 import { getCountryFlag } from '../utils/formatters';
 import { TRANSLATIONS } from '../constants/translations';
@@ -48,18 +48,7 @@ export const FavoritesBar: React.FC<FavoritesBarProps> = ({
             >
               <span>{getCountryFlag(fav.countryCode)}</span>
               <span>{fav.name}</span>
-              <span
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleFavorite(fav);
-                }}
-                className={`p-0.5 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${
-                  isSelected ? 'text-white/80 hover:text-white' : 'text-slate-400 hover:text-amber-500'
-                }`}
-                title={t.removeFromFavorites}
-              >
-                <Trash2 className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-              </span>
+
             </button>
           );
         })}
