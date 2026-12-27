@@ -127,7 +127,9 @@ test('official warnings match exact verified TERYT, include upcoming, omit expir
   assert.equal(result.warnings[0].probability,80);
   const second=await getImgwWarnings(51.12,17.04,'PL',mocked.fetcher);
   assert.equal(second.warnings.length,1);
-  assert.equal(mocked.calls.filter(x=>x===IMGW_WARNINGS_URL).length,1);
+  assert.deepEqual(mocked.calls,[IMGW_WARNINGS_URL]);
+  assert.equal(result.countyBoundary?.verifiedCounties,380);
+  assert.equal(result.countyBoundary?.layerDate,'2026-12-03');
 });
 
 test('empty list is a checked result, unavailable/unknown/abroad never become an all-clear',async t=>{
@@ -141,12 +143,23 @@ test('empty list is a checked result, unavailable/unknown/abroad never become an
   assert.equal((await getImgwWarnings(51.11,17.03,'PL',malformed.fetcher)).status,'unavailable');
   const badTime=source([warning({obowiazuje_od:'2026-10-25 02:30:00'})]);
   assert.equal((await getImgwWarnings(51.11,17.03,'PL',badTime.fetcher)).status,'unavailable');
-  const ambiguous=source([warning()],collection([feature(),feature('0223')]));
-  assert.equal((await getImgwWarnings(51.11,17.03,'PL',ambiguous.fetcher)).status,'jurisdictionUnknown');
-  assert.equal(ambiguous.calls.filter(url=>url===IMGW_WARNINGS_URL).length,0);
+  const ambiguous=source([warning()]);
+  // Actual PRG 0264 boundary vertex. A border point is never assigned by the inward snapshot.
+  assert.equal((await getImgwWarnings(51.07999474975793,17.114367989990797,'PL',ambiguous.fetcher)).status,'jurisdictionUnknown');
+  assert.equal(ambiguous.calls.length,0);
   const abroad=source([]);
   assert.equal((await getImgwWarnings(50,14.4,'CZ',abroad.fetcher)).status,'outsidePoland');
   assert.equal(abroad.calls.length,0);
   const gps=source([warning()]);
   assert.equal((await getImgwWarnings(51.11,17.03,'',gps.fetcher)).status,'available');
+});
+
+test('annual boundary review expiry prevents an outdated county assignment and avoids upstream calls',async t=>{
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-31T23:00:00Z'));
+  const mocked=source([warning()]);
+  const expired=await getImgwWarnings(51.11,17.03,'PL',mocked.fetcher);
+  assert.equal(expired.status,'jurisdictionUnknown');
+  assert.equal(expired.jurisdictionReason,'snapshotExpired');
+  assert.equal(expired.countyBoundary?.reviewDate,'2027-01-01');
+  assert.equal(mocked.calls.length,0);
 });

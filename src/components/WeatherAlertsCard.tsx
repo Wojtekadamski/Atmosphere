@@ -32,7 +32,9 @@ const text={
     models:'Co najmniej tyle modeli dostarczyło wskaźnik przekraczający próg',
     official:'Oficjalne ostrzeżenia meteorologiczne IMGW-PIB',map:'Zobacz aktualną mapę IMGW-PIB',
     loading:'Pobieranie ostrzeżeń i weryfikacja powiatu…',offline:'Offline. Nie można zweryfikować aktualnych ostrzeżeń.',
-    unknown:'Nie udało się jednoznacznie ustalić powiatu (granice lub dane niedostępne). Sprawdź oficjalną mapę.',
+    unknown:'Nie udało się bezpiecznie potwierdzić powiatu (np. blisko granicy lub poza zweryfikowanym obszarem). Sprawdź oficjalną mapę.',
+    expiredBoundary:'Migawka granic powiatów wymaga aktualizacji przed dalszym przypisywaniem ostrzeżeń. Sprawdź oficjalną mapę.',
+    boundarySource:'Granice powiatów: PRG GUGiK, data warstwy',boundaryReview:'ponowna weryfikacja do',boundaryNote:'Przypisanie tylko w zweryfikowanym wnętrzu powiatu; przy granicach celowo pomijane. Zmiany administracyjne po dacie migawki mogą nie być uwzględnione.',
     unavailable:'Nie udało się zweryfikować danych ostrzeżeń dla powiatu. Sprawdź oficjalną mapę.',
     staleWarnings:'Pobrana lista ostrzeżeń jest nieaktualna. Sprawdź ponownie lub otwórz oficjalną mapę.',
     abroad:'Kanał ostrzeżeń IMGW-PIB dotyczy Polski. Dla tej lokalizacji korzystaj z właściwych miejscowych służb meteorologicznych.',
@@ -56,7 +58,9 @@ const text={
     models:'Minimum number of models supplying the metric that triggered the alert',
     official:'Official IMGW-PIB meteorological warnings',map:'Open current IMGW-PIB map',
     loading:'Loading warnings and verifying county…',offline:'Offline. Current warnings cannot be verified.',
-    unknown:'The county could not be determined unambiguously (boundary or service unavailable). Check the official map.',
+    unknown:'The county could not be safely verified (e.g. close to a border or outside the verified interior). Check the official map.',
+    expiredBoundary:'The county-boundary snapshot must be refreshed before warnings can be assigned. Check the official map.',
+    boundarySource:'County boundaries: GUGiK PRG, layer date',boundaryReview:'review by',boundaryNote:'Assignment only within a verified county interior; near boundaries it is deliberately omitted. Administrative changes after the snapshot may not be reflected.',
     unavailable:'Warning data for this county could not be verified. Check the official map.',
     staleWarnings:'The retrieved warning list is stale. Check again or open the official map.',
     abroad:'The IMGW-PIB warning feed covers Poland. For this location, follow the relevant local meteorological authority.',
@@ -204,7 +208,7 @@ function OfficialWarnings({location,lang,online,refresh,now}:{location:Location;
     {outside?<p className="text-sm text-slate-500">{t.abroad}</p>:!online?<p className="text-sm text-slate-500" role="status">{t.offline}</p>:
       !current?<p className="text-sm text-slate-500" role="status">{t.loading}</p>:
       current.failed||!data||data.status==='unavailable'?<p className="text-sm text-amber-700 dark:text-amber-300" role="status">{t.unavailable}</p>:
-      data.status==='jurisdictionUnknown'?<p className="text-sm text-amber-700 dark:text-amber-300" role="status">{t.unknown}</p>:
+      data.status==='jurisdictionUnknown'?<p className="text-sm text-amber-700 dark:text-amber-300" role="status">{data.jurisdictionReason==='snapshotExpired'?t.expiredBoundary:t.unknown}</p>:
       data.status==='outsidePoland'?<p className="text-sm text-slate-500">{t.abroad}</p>:
       staleList?<p role="status" className="text-sm text-amber-700 dark:text-amber-300">{t.staleWarnings}</p>:<>
         <p className="text-xs text-slate-500">{t.county}: {data.countyCode} · {t.feed}: {data.checkedAt?time(data.checkedAt):'—'}</p>
@@ -222,6 +226,7 @@ function OfficialWarnings({location,lang,online,refresh,now}:{location:Location;
           </article>)}
         <p className="text-xs text-slate-500 break-words"><a className="underline" href="https://danepubliczne.imgw.pl/apiinfo">{data.attribution}</a></p>
       </>}
+    {!outside&&online&&data?.countyBoundary&&<p className="text-xs text-slate-500 break-words"><a className="underline" href="https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/">{t.boundarySource}</a>: {data.countyBoundary.layerDate} · {t.boundaryReview}: {data.countyBoundary.reviewDate}. {t.boundaryNote}</p>}
     <a className="text-blue-700 dark:text-blue-300 underline text-sm" href={officialMap}>{t.map}</a>
     <p className="text-xs text-slate-500">{t.caution}</p>
   </div>;
