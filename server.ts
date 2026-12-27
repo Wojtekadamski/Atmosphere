@@ -1,9 +1,9 @@
 import express from 'express';
 import path from 'node:path';
-import { handle } from './lib/handlers';
-import { fetchForecast } from './lib/weather';
-import { independentSources } from './lib/independent-sources';
-import { gpsLocation, searchCities } from './lib/geocoding';
+import { handle } from './lib/handlers.js';
+import { fetchForecast } from './lib/weather.js';
+import { independentSources } from './lib/independent-sources.js';
+import { gpsLocation, searchCities } from './lib/geocoding.js';
 
 // Same pure handlers for local Express and Vercel. No second weather engine.
 const app = express();

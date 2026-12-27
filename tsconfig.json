@@ -23,5 +23,14 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "strictNullChecks": true
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "server-dist",
+    "api-runtime-dist",
+    "playwright-report",
+    "test-results",
+    "tests/api-runtime.test.mjs"
+  ]
 }

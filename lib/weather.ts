@@ -1,5 +1,5 @@
-import type { CurrentConditions, DailyPoint, HourlyPoint, Location, ProviderHourData, ProviderId, WeatherAggregatedData } from '../src/types';
-import { ApiError, coordinates, fetchJson, stringParam, TtlCache, type Query } from './http';
+import type { CurrentConditions, DailyPoint, HourlyPoint, Location, ProviderHourData, ProviderId, WeatherAggregatedData } from '../src/types.js';
+import { ApiError, coordinates, fetchJson, stringParam, TtlCache, type Query } from './http.js';
 
 export const MODELS = {
   ecmwf: 'ecmwf_ifs025', gfs: 'gfs_seamless', ukmo: 'ukmo_seamless',

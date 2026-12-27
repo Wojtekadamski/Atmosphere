@@ -1,5 +1,5 @@
-import type { Location } from '../src/types';
-import { coordinates, fetchJson, stringParam, type Query } from './http';
+import type { Location } from '../src/types.js';
+import { coordinates, fetchJson, stringParam, type Query } from './http.js';
 
 export async function searchCities(query: Query): Promise<{ results: Location[] }> {
   const name = stringParam(query,'q',100);

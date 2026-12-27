@@ -12,3 +12,5 @@ server-dist/
 
 playwright-report/
 test-results/
+
+api-runtime-dist/

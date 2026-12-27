@@ -1,8 +1,8 @@
-import type { IndependentSources } from '../src/types';
-import { coordinates, type Query } from './http';
-import { getImgwObservation, IMGW_ATTRIBUTION, IMGW_SOURCE_URL, IMGW_WARNING_MAP } from './imgw';
-import { getMetarObservation } from './metar';
-import { getMetNorwayForecast } from './metnorway';
+import type { IndependentSources } from '../src/types.js';
+import { coordinates, type Query } from './http.js';
+import { getImgwObservation, IMGW_ATTRIBUTION, IMGW_SOURCE_URL, IMGW_WARNING_MAP } from './imgw.js';
+import { getMetarObservation } from './metar.js';
+import { getMetNorwayForecast } from './metnorway.js';
 
 export async function independentSources(query: Query): Promise<IndependentSources> {
   const {latitude,longitude} = coordinates(query);

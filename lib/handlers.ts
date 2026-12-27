@@ -1,4 +1,4 @@
-import { type Query, errorResponse, noCache, privateCache } from './http';
+import { type Query, errorResponse, noCache, privateCache } from './http.js';
 
 type Response = {
   status(code: number): Response;

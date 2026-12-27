@@ -11,7 +11,8 @@
     "start": "node server-dist/server.cjs --production",
     "lint": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "test:responsive": "playwright test"
+    "test:responsive": "playwright test",
+    "test:api-runtime": "tsc -p tsconfig.api.json && node --test tests/api-runtime.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
