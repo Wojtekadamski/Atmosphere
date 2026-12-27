@@ -20,6 +20,8 @@ export interface ImgwWarningsResult {
   sourceUrl:string;
   warningMap:string;
   attribution:string;
+  jurisdictionReason?:'snapshotExpired'|'outsideVerifiedInterior';
+  countyBoundary?:{source:string;sourceUrl:string;documentationUrl:string;layerDate:string;retrievedDate:string;reviewDate:string;expiresAt:string;method:string;verifiedCounties:number};
 }
 
 export type AlertKind = 'precipitation'|'frost'|'wind';

@@ -3,7 +3,8 @@
  * API: https://danepubliczne.imgw.pl/apiinfo
  * County coverage: https://imgw.pl/dlaczego-ostrzezenie-imgw-pib-obejmuje-caly-powiat-skoro-burza-przechodzi-tylko-przez-kilka-miejscowosci/
  */
-import { getPolishCountyCode, IMGW_ATTRIBUTION, IMGW_WARNING_MAP, IMGW_SOURCE_URL } from './imgw.js';
+import { IMGW_ATTRIBUTION, IMGW_WARNING_MAP, IMGW_SOURCE_URL } from './imgw.js';
+import { countySnapshotCurrent, getBundledPolishCountyCode, PRG_COUNTY_SNAPSHOT } from './prg-counties.js';
 import { coordinates, stringParam, type Query, ApiError } from './http.js';
 import type { ImgwWarning, ImgwWarningsResult } from '../src/utils/weatherAlerts.js';
 
@@ -114,8 +115,10 @@ function readWarning(row: Row, now: number): ImgwWarning | null {
 }
 
 function result(status: ImgwWarningsResult['status'], countyCode: string|null = null,
-  checkedAt: string|null = null, warnings: ImgwWarning[] = []): ImgwWarningsResult {
-  return {status,countyCode,checkedAt,warnings,sourceUrl:IMGW_SOURCE_URL,warningMap:IMGW_WARNING_MAP,attribution:IMGW_ATTRIBUTION};
+  checkedAt: string|null = null, warnings: ImgwWarning[] = [],
+  jurisdictionReason?:ImgwWarningsResult['jurisdictionReason']): ImgwWarningsResult {
+  return {status,countyCode,checkedAt,warnings,sourceUrl:IMGW_SOURCE_URL,warningMap:IMGW_WARNING_MAP,attribution:IMGW_ATTRIBUTION,
+    countyBoundary:PRG_COUNTY_SNAPSHOT,...(jurisdictionReason?{jurisdictionReason}:{})};
 }
 
 export async function getImgwWarnings(lat:number, lon:number, countryCode = '', fetcher:typeof fetch = fetch): Promise<ImgwWarningsResult> {
@@ -124,9 +127,11 @@ export async function getImgwWarnings(lat:number, lon:number, countryCode = '', 
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return result('jurisdictionUnknown');
   if (lat<49 || lat>55 || lon<14 || lon>24.3)
     return result(code==='PL' ? 'jurisdictionUnknown' : 'outsidePoland');
-  // The PRG query only receives a 0.1-degree tile bbox; exact point-in-polygon is local.
-  const countyCode = await getPolishCountyCode(lat,lon,fetcher);
-  if (!countyCode) return result('jurisdictionUnknown');
+  // Deterministic lookup in independently certified inner polygons. No Geoportal
+  // network call and no user coordinates sent to any boundary provider.
+  if (!countySnapshotCurrent()) return result('jurisdictionUnknown',null,null,[],'snapshotExpired');
+  const countyCode = getBundledPolishCountyCode(lat,lon);
+  if (!countyCode) return result('jurisdictionUnknown',null,null,[],'outsideVerifiedInterior');
   try {
     const feed = await loadFeed(fetcher);
     const now = Date.now();
