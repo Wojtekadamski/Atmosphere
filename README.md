@@ -98,3 +98,10 @@ small, medium or large widget. Select a city independently for each widget; its 
 Android scheduler and can be manually refreshed. The widget shows the valid
 forecast hour, fetch time and stale status; no background GPS. See
 [widget setup and limitations](docs/widget.md).
+
+## Windows notification-area companion
+
+Atmosphere Windows is a native portable x64 app: live forecast temperature
+near the clock, a compact six-hour forecast on click, manual city selection,
+units and optional startup. No installer or separate .NET runtime is required.
+See [Windows download, setup and build instructions](docs/windows.md).
