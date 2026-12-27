@@ -1,0 +1,51 @@
+# Atmosphere — Multi-model weather aggregator
+
+Weather dashboard in React, TypeScript, Vite and Tailwind, with forecast comparisons, charts, city search, GPS coordinates, favorites, and EN/PL support. Express and Vercel share the same forecast engine in `lib/`.
+
+## Run locally
+
+Requires Node.js 22 and npm.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000. No API key is needed for non-commercial use under Open-Meteo's current terms and limits. Optional `PORT` environment variable.
+
+```bash
+npm run lint
+npm test
+npm run build
+npm start
+```
+
+## Deployment
+
+- Vercel: import the repository, use the Vite preset, Node.js 22, `npm ci`, `npm run build:web`, output `dist`. The `api/` directory contains the four serverless endpoints; `vercel.json` declares these settings.
+- Standard Node host: `npm ci`, `npm run build`, `npm start`; binds to `0.0.0.0:$PORT`. The private server bundle goes to `server-dist/`, not the public Vite directory.
+- Preview a feature branch before promoting to main. GitHub Actions verifies install, strict null type checking, tests and both builds.
+
+## Data quality and methodology
+
+- Only explicit model values from [Open-Meteo Forecast API](https://open-meteo.com/en/docs) are used. Missing/null values are **unavailable**, not zero, and no synthetic weather is generated. The seven global model series and optional [MET Nordic](https://open-meteo.com/en/docs/metno-api) regional model are identified separately. MET Nordic is queried in its potential Nordic coverage region and only returned numeric fields are used; unsupported regions/horizons stay unavailable.
+- The Best Match series supplies weather codes, but is not counted as an independent model.
+- Each hourly metric averages available compatible model values with equal weight. The model count varies by metric and hour. Precipitation probability (%) and amount (mm of precipitation including snow water equivalent) are distinct. Agreement is the observed temperature spread; it is **not** a calibrated probability of a correct forecast. Models may share ensemble inputs.
+- Median handles both odd/even sample counts; wind direction uses circular mean and is unavailable for calm/ambiguous directions. Apparent temperature comes from the API.
+- Timestamps are absolute UTC; labels/days use the returned IANA timezone. Daily temperature range derives from hourly consensus; the daily rain indicator is the maximum hourly precipitation probability, not the probability of rain at any time during the day.
+- Current conditions are the forecast for the current hour, not a local sensor observation. Data fetch time is shown. Forecasts are not suitable as a sole source for hazardous-weather decisions.
+- The server has a bounded 5-minute in-memory cache and concurrent request deduplication (instance-local on Vercel; no permanent storage). GPS and user-specific labels are not put in a shared CDN cache. City search uses Open-Meteo geocoding; GPS selects coordinates without inventing a city name. The weather endpoint resolves the timezone.
+- Data attribution: Open-Meteo and underlying national weather services. See [API pricing and use conditions](https://open-meteo.com/en/pricing) before commercial/public high-traffic deployment.
+
+## Development priorities
+
+Historical forecast verification against observations, validated calibration/weights and optional weather maps, then persistent caching/history if traffic warrants it. Do not mix model agreement with accuracy.
+
+
+## Independent observations and external forecast
+
+`GET /api/observations?lat=51.11&lon=17.03` returns the nearest recent IMGW (Poland, up to 50 km) and NOAA METAR station (worldwide, up to 100 km), each timestamped, plus optional MET Norway forecast comparison. A station may be distant or report at a different time: values are **not** included in model averages and the difference to the current-hour forecast is not a calibration score. Missing or older observations are unavailable; IMGW fields may have distinct timestamps. NOAA relative humidity is calculated from reported temperature/dew point when both are available. See [IMGW API and attribution](https://danepubliczne.imgw.pl/apiinfo), [NOAA METAR](https://aviationweather.gov/data/api/), and [Geoportal official county boundaries](https://ogcapi.geoportal.gov.pl/res/ims/maps/PRG/apiFeatures/collections/GranicaPowiatu?f=html). The official IMGW warning map is linked, but the app does not fetch or match warnings to a location nor claim absence of danger.
+
+**MET Norway direct service remains disabled by default.** The owner must personally read and accept [Terms of Service](https://api.met.no/doc/TermsOfService) before setting `MET_NORWAY_ENABLED=true` in the Vercel project's environment variables or local process (see [FAQ](https://api.met.no/doc/FAQ)). It is displayed as an external forecast, not an independent extra ensemble member; model provenance may overlap ECMWF. Attribution: [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); converted units and selected valid forecast hour. For serverless scaling the in-process cache and rate limits are not global; add centralized cache/throttling before substantial public traffic.
+
+The client uses a version-independent REST API, which can later power Android/iOS applications. Test six viewport sizes with `npx playwright install chromium` and `npm run test:responsive` after building.

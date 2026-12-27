@@ -4,6 +4,10 @@ export const TRANSLATIONS = {
   en: {
     appTitle: 'Atmosphere',
     appSubtitle: 'Multi-Model Weather Consensus',
+    aggregatorTag: 'Weather aggregator', subtitle: 'Compare available weather models',
+    geoNotSupported: 'Your browser does not support geolocation.', geoUnable: 'Unable to obtain your GPS location.',
+    noData: 'Unavailable', searchUnavailable: 'City search unavailable. Try again.', currentForecast: 'Forecast for', fetchedAt: 'Fetched', modelAvailability: 'Available temperature models',
+    missingExplanation: 'Missing model values are marked —. Agreement describes temperature spread, not forecast accuracy.', maxHourlyRain: 'Max hourly precipitation probability',
     searchPlaceholder: 'Search city (e.g. Tokyo, London, Berlin, New York)...',
     gpsButton: 'GPS',
     matchingCities: 'Matching Cities',
@@ -16,8 +20,8 @@ export const TRANSLATIONS = {
     addLocation: 'Search city to add',
     pinCity: 'Pin {name}',
     pinLocation: 'Pin {name}',
-    aggregatedModels: '8 Models Aggregated',
-    modelsAggregated: '8 Models Aggregated',
+    aggregatedModels: 'Available models',
+    modelsAggregated: 'Available models',
     modelSpread: 'Model Spread',
     agreement: 'Agreement',
     agreementScore: 'Agreement Score',
@@ -46,9 +50,9 @@ export const TRANSLATIONS = {
     
     // Hourly Graph
     graphTitle: 'Hourly Forecast & Multi-Service Aggregation',
-    graphSubtitle: 'Hourly temperature trends (°{unit}), rainfall probabilities, and wind vectors aggregated from 8 global weather models.',
+    graphSubtitle: 'Hourly temperature trends (°{unit}), rainfall probabilities, and wind vectors aggregated from available weather models.',
     hourlyTitle: 'Hourly Forecast & Multi-Service Aggregation',
-    hourlySubtitle: 'Hourly temperature trends ({unit}), rainfall probabilities, and wind vectors aggregated from 8 global weather models.',
+    hourlySubtitle: 'Hourly temperature trends ({unit}), rainfall probabilities, and wind vectors aggregated from available weather models.',
     range24h: '24 Hours',
     range48h: '48 Hours',
     range72h: '72 Hours',
@@ -110,7 +114,7 @@ export const TRANSLATIONS = {
     
     // Comparison Cards
     serviceComparisonTitle: 'Service-by-Service Forecast Comparison',
-    serviceComparisonSubtitle: 'Compare real-time predictions from 8 major global meteorological organizations.',
+    serviceComparisonSubtitle: 'Compare real-time predictions from available meteorological models.',
     serviceComparison: 'Service-by-Service Forecast Comparison',
     consensusAvg: 'Consensus Avg:',
     
@@ -128,6 +132,10 @@ export const TRANSLATIONS = {
   },
   pl: {
     appTitle: 'Atmosphere',
+    aggregatorTag: 'Agregator pogody', subtitle: 'Porównaj dostępne modele pogodowe',
+    geoNotSupported: 'Przeglądarka nie obsługuje geolokalizacji.', geoUnable: 'Nie udało się uzyskać lokalizacji GPS.',
+    noData: 'Brak danych', searchUnavailable: 'Wyszukiwarka niedostępna. Spróbuj ponownie.', currentForecast: 'Prognoza na', fetchedAt: 'Pobrano', modelAvailability: 'Dostępne modele temperatury',
+    missingExplanation: 'Braki danych oznaczono —. Zgodność opisuje rozrzut temperatur, a nie trafność prognozy.', maxHourlyRain: 'Maks. godzinowe prawdopodobieństwo opadów',
     appSubtitle: 'Agregator Prognoz Wielomodelowych',
     searchPlaceholder: 'Szukaj miasta (np. Warszawa, Londyn, Tokio, Nowy Jork)...',
     gpsButton: 'GPS',
@@ -141,8 +149,8 @@ export const TRANSLATIONS = {
     addLocation: 'Szukaj miasta do dodania',
     pinCity: 'Przypnij {name}',
     pinLocation: 'Przypnij {name}',
-    aggregatedModels: 'Agregacja 8 Modeli',
-    modelsAggregated: 'Agregacja 8 Modeli',
+    aggregatedModels: 'Dostępne modele',
+    modelsAggregated: 'Dostępne modele',
     modelSpread: 'Rozrzut Modeli',
     agreement: 'Zgodność Modeli',
     agreementScore: 'Wskaźnik Zgodności',
@@ -171,9 +179,9 @@ export const TRANSLATIONS = {
     
     // Hourly Graph
     graphTitle: 'Godzinowa Prognoza i Agregacja Usług',
-    graphSubtitle: 'Godzinowe trendy temperatury (°{unit}), opady i wiatr zagregowane z 8 modeli globalnych.',
+    graphSubtitle: 'Godzinowe trendy temperatury (°{unit}), opady i wiatr zagregowane z dostępnych modeli.',
     hourlyTitle: 'Godzinowa Prognoza i Agregacja Usług',
-    hourlySubtitle: 'Godzinowe trendy temperatury ({unit}), opady i wiatr zagregowane z 8 modeli globalnych.',
+    hourlySubtitle: 'Godzinowe trendy temperatury ({unit}), opady i wiatr zagregowane z dostępnych modeli.',
     range24h: '24 Godziny',
     range48h: '48 Godzin',
     range72h: '72 Godziny',
@@ -235,7 +243,7 @@ export const TRANSLATIONS = {
     
     // Comparison Cards
     serviceComparisonTitle: 'Porównanie Prognoz wg Usług',
-    serviceComparisonSubtitle: 'Porównaj prognozy w czasie rzeczywistym z 8 głównych organizacji meteorologicznych.',
+    serviceComparisonSubtitle: 'Porównaj prognozy w czasie rzeczywistym z dostępnych modeli meteorologicznych.',
     serviceComparison: 'Porównanie Prognoz wg Usług',
     consensusAvg: 'Średnia Konsensusu:',
     
@@ -253,7 +261,8 @@ export const TRANSLATIONS = {
   },
 };
 
-export function getWmoWeatherDescription(code: number, lang: Language = 'en'): string {
+export function getWmoWeatherDescription(code: number | null, lang: Language = 'en'): string {
+  if (code === null) return TRANSLATIONS[lang].noData;
   if (lang === 'pl') {
     switch (code) {
       case 0: return 'Bezchmurnie';

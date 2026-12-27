@@ -1,7 +1,7 @@
 import { TempUnit, WindUnit, Language } from '../types';
 
-export function formatTemp(celsius: number, unit: TempUnit): string {
-  if (isNaN(celsius)) return '--°';
+export function formatTemp(celsius: number | null, unit: TempUnit): string {
+  if (celsius === null || !Number.isFinite(celsius)) return '—';
   if (unit === 'F') {
     const fahrenheit = Math.round((celsius * 9) / 5 + 32);
     return `${fahrenheit}°F`;
@@ -9,15 +9,16 @@ export function formatTemp(celsius: number, unit: TempUnit): string {
   return `${Math.round(celsius * 10) / 10}°C`;
 }
 
-export function formatTempNumber(celsius: number, unit: TempUnit): number {
+export function formatTempNumber(celsius: number | null, unit: TempUnit): number | null {
+  if (celsius === null || !Number.isFinite(celsius)) return null;
   if (unit === 'F') {
     return Math.round((celsius * 9) / 5 + 32);
   }
   return Math.round(celsius * 10) / 10;
 }
 
-export function formatWind(kmh: number, unit: WindUnit): string {
-  if (isNaN(kmh)) return '--';
+export function formatWind(kmh: number | null, unit: WindUnit): string {
+  if (kmh === null || !Number.isFinite(kmh)) return '—';
   if (unit === 'mph') {
     const mph = Math.round(kmh * 0.621371);
     return `${mph} mph`;
@@ -25,16 +26,16 @@ export function formatWind(kmh: number, unit: WindUnit): string {
   return `${Math.round(kmh)} km/h`;
 }
 
-export function formatWindNumber(kmh: number, unit: WindUnit): number {
-  if (isNaN(kmh)) return 0;
+export function formatWindNumber(kmh: number | null, unit: WindUnit): number | null {
+  if (kmh === null || !Number.isFinite(kmh)) return null;
   if (unit === 'mph') {
     return Math.round(kmh * 0.621371);
   }
   return Math.round(kmh);
 }
 
-export function getWindCardinal(degrees: number, lang: Language = 'en'): string {
-  if (isNaN(degrees)) return 'N';
+export function getWindCardinal(degrees: number | null, lang: Language = 'en'): string {
+  if (degrees === null || !Number.isFinite(degrees)) return '—';
   const normDeg = ((degrees % 360) + 360) % 360;
   
   if (lang === 'pl') {
@@ -62,4 +63,8 @@ export function getCountryFlag(countryCode: string): string {
     .split('')
     .map((char) => 127397 + char.charCodeAt(0));
   return String.fromCodePoint(...codePoints);
+}
+
+export function formatMetric(value: number | null | undefined, unit = ''): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${value}${unit}` : '—';
 }

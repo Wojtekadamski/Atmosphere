@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { DailyPoint, HourlyPoint, TempUnit, Language } from '../types';
-import { formatTemp } from '../utils/formatters';
+import { formatTemp, formatTempNumber, formatMetric } from '../utils/formatters';
 import { TRANSLATIONS, getWmoWeatherDescription } from '../constants/translations';
 import {
   ResponsiveContainer,
@@ -32,7 +32,8 @@ interface DailyForecastCardProps {
   lang?: Language;
 }
 
-function getWeatherIcon(code: number) {
+function getWeatherIcon(code: number | null) {
+  if (code === null) return <Cloud className="w-5 h-5 text-slate-400" />;
   if (code === 0) return <Sun className="w-5 h-5 text-amber-500" />;
   if (code === 1 || code === 2) return <CloudSun className="w-5 h-5 text-amber-400" />;
   if (code === 3) return <Cloud className="w-5 h-5 text-slate-400" />;
@@ -55,14 +56,14 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
   const t = TRANSLATIONS[activeLang];
 
   // Calculate global min and max for temperature bar scaling across the 7 days
-  const allLows = daily.map((d) => d.lowTemp);
-  const allHighs = daily.map((d) => d.highTemp);
+  const allLows = daily.flatMap((d) => d.lowTemp === null ? [] : [d.lowTemp]);
+  const allHighs = daily.flatMap((d) => d.highTemp === null ? [] : [d.highTemp]);
   const minOverall = Math.min(...(allLows.length > 0 ? allLows : [0]));
   const maxOverall = Math.max(...(allHighs.length > 0 ? allHighs : [30]));
   const range = maxOverall - minOverall || 1;
 
   return (
-    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
+    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
       <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -79,11 +80,10 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
         {daily.map((day, idx) => {
           const weatherDesc = getWmoWeatherDescription(day.weatherCode, activeLang);
           const hourlyForDay = hourly
-            .filter((h) => h.time.startsWith(day.date))
+            .filter((h) => h.localDate === day.date)
             .map((h) => ({
               ...h,
-              averageRainProb: h.averageRainProb ?? 0,
-              averageRainAmount: h.averageRainAmount ?? 0,
+              averageTemp: formatTempNumber(h.averageTemp,tempUnit),
             }));
           const isExpanded = expandedDate === day.date;
           
@@ -104,8 +104,8 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
           }
 
           // Calculate temperature bar offsets
-          const leftPct = Math.max(0, Math.min(100, ((day.lowTemp - minOverall) / range) * 100));
-          const widthPct = Math.max(8, Math.min(100 - leftPct, ((day.highTemp - day.lowTemp) / range) * 100));
+          const leftPct = day.lowTemp === null ? 0 : Math.max(0, Math.min(100, ((day.lowTemp - minOverall) / range) * 100));
+          const widthPct = day.lowTemp === null || day.highTemp === null ? 0 : Math.max(8, Math.min(100 - leftPct, ((day.highTemp - day.lowTemp) / range) * 100));
 
           return (
             <div key={day.date} className="space-y-3">
@@ -119,7 +119,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
                 } px-3`}
               >
               {/* Day Name & Weather Description */}
-              <div className="flex items-center gap-4 min-w-[200px]">
+              <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
                 <div className="w-10 h-10 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center font-bold shrink-0 border border-slate-200/50 dark:border-slate-700/50">
                   {getWeatherIcon(day.weatherCode)}
                 </div>
@@ -142,27 +142,27 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
               </div>
 
               {/* Rain Chance Bar */}
-              <div className="flex items-center gap-2 w-full sm:w-40">
-                <CloudRain className={`w-4 h-4 shrink-0 ${day.rainProb > 20 ? 'text-cyan-500' : 'text-slate-300 dark:text-slate-600'}`} />
+              <div className="flex items-center gap-2 w-full sm:w-40" title={t.maxHourlyRain}>
+                <CloudRain className={`w-4 h-4 shrink-0 ${day.rainProb !== null && day.rainProb > 20 ? 'text-cyan-500' : 'text-slate-300 dark:text-slate-600'}`} />
                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
                   <div
                     className="bg-cyan-500 h-full rounded-full transition-all"
-                    style={{ width: `${day.rainProb}%` }}
+                    style={{ width: `${day.rainProb ?? 0}%` }}
                   />
                 </div>
                 <span className="text-xs font-bold text-slate-600 dark:text-slate-400 min-w-[36px] text-right">
-                  {day.rainProb}%
+                  {formatMetric(day.rainProb,"%")}
                 </span>
               </div>
 
               {/* High / Low Temp Display & Range Bar */}
-              <div className="flex items-center gap-3 justify-end min-w-[220px]">
+              <div className="flex items-center gap-2 justify-end min-w-0 w-full sm:w-auto">
                 <span className="text-sm font-semibold text-slate-500 dark:text-slate-400 min-w-[42px] text-right">
                   {formatTemp(day.lowTemp, tempUnit)}
                 </span>
 
                 {/* Temperature Visual Range Bar */}
-                <div className="w-24 h-2 bg-slate-100 dark:bg-slate-800 rounded-full relative overflow-hidden shrink-0">
+                <div className="w-16 sm:w-24 h-2 bg-slate-100 dark:bg-slate-800 rounded-full relative overflow-hidden shrink-0">
                   <div
                     className="absolute h-full rounded-full bg-gradient-to-r from-blue-400 via-teal-400 to-amber-500"
                     style={{
@@ -178,7 +178,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
               </div>
               </button>
               {isExpanded && (
-                <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-4">
+                <div className="bg-slate-50 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800/80 rounded-3xl p-2 sm:p-4">
                   <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-3">
                     {t.hourlyDetails}
                   </div>
@@ -218,9 +218,9 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
                             contentStyle={{ background: '#0f172a', border: 'none', color: 'white', borderRadius: 16, padding: '12px 14px' }}
                             labelStyle={{ color: '#cbd5e1', fontSize: 12 }}
                             formatter={(value: any, name: string) => {
-                              if (name === 'averageTemp') return [`${formatTemp(value, tempUnit)}`, t.temperatureLabel];
-                              if (name === 'averageRainProb') return [`${value}%`, t.rainProbLabel];
-                              if (name === 'averageRainAmount') return [`${value} mm`, t.rainAmountLabel];
+                              if (name === 'averageTemp') return [formatMetric(value,"°"+tempUnit), t.temperatureLabel];
+                              if (name === 'averageRainProb') return [formatMetric(value,"%"), t.rainProbLabel];
+                              if (name === 'averageRainAmount') return [formatMetric(value," mm"), t.rainAmountLabel];
                               return [value, name];
                             }}
                           />
@@ -244,7 +244,7 @@ export const DailyForecastCard: React.FC<DailyForecastCardProps> = ({
                       </ResponsiveContainer>
                     </div>
                   ) : (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">No hourly readings available</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{t.noData}</div>
                   )}
                 </div>
               )}

@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+
+server-dist/
+.vercel/
+
+playwright-report/
+test-results/
