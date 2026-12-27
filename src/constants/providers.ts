@@ -63,13 +63,13 @@ export const WEATHER_PROVIDERS: Record<ProviderId, WeatherProvider> = {
   },
   metno: {
     id: 'metno',
-    name: 'MET Norway',
+    name: 'MET Nordic (MET Norway)',
     shortName: 'MET Norway',
     organization: 'Norwegian Meteorological Institute',
     color: '#8b5cf6', // Purple
     accentBg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30',
     badgeBorder: 'border-purple-500',
-    description: 'Renowned Nordic high-precision weather simulation.',
+    description: 'Regional Nordic forecast; unavailable outside its coverage or forecast horizon.',
   },
   meteofrance: {
     id: 'meteofrance',

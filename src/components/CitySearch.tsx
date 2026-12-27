@@ -19,6 +19,7 @@ export const CitySearch: React.FC<CitySearchProps> = ({
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [recentSearches, setRecentSearches] = useState<Location[]>([]);
   const [isLocating, setIsLocating] = useState(false);
@@ -50,28 +51,30 @@ export const CitySearch: React.FC<CitySearchProps> = ({
 
   // Debounced search
   useEffect(() => {
+    setSearchError(false);
+    setResults([]);
     if (query.trim().length < 2) {
       setResults([]);
       setLoading(false);
       return;
     }
 
+    const controller = new AbortController();
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}&lang=${lang}`);
-        if (res.ok) {
-          const data = await res.json();
-          setResults(data.results || []);
-        }
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}&lang=${lang}`, { signal: controller.signal });
+        if (!res.ok) throw new Error('Search unavailable');
+        const data = await res.json();
+        if (!controller.signal.aborted) setResults(Array.isArray(data.results) ? data.results : []);
       } catch (err) {
-        console.error('Failed to search city:', err);
+        if (!controller.signal.aborted) setSearchError(true);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 280);
 
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [query, lang]);
 
   const handleSelect = (loc: Location) => {
@@ -100,15 +103,17 @@ export const CitySearch: React.FC<CitySearchProps> = ({
       async (position) => {
         try {
           const { latitude, longitude } = position.coords;
-          const res = await fetch(`/api/reverse-geocode?lat=${latitude}&lon=${longitude}`);
-          if (res.ok) {
+          const res = await fetch(`/api/reverse-geocode?lat=${latitude}&lon=${longitude}&lang=${lang}`);
+          if (!res.ok) throw new Error('GPS unavailable');
+          {
             const data = await res.json();
             if (data.location) {
               handleSelect(data.location);
             }
           }
         } catch (e) {
-          console.error('Reverse geocode error:', e);
+          console.error('GPS location error:', e);
+          alert(t.geoUnable);
         } finally {
           setIsLocating(false);
         }
@@ -179,7 +184,9 @@ export const CitySearch: React.FC<CitySearchProps> = ({
       {/* Autocomplete Results Dropdown */}
       {isOpen && (
         <div className="absolute left-0 right-0 top-full mt-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden z-50 max-h-80 overflow-y-auto backdrop-blur-lg">
-          {results.length > 0 ? (
+          {searchError ? (
+            <p className="px-4 py-6 text-center text-sm text-rose-500">{t.searchUnavailable}</p>
+          ) : results.length > 0 ? (
             <div className="p-1.5 space-y-0.5">
               <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 {t.matchingCities}

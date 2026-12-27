@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { FavoritesBar } from './components/FavoritesBar';
 import { WeatherHeaderCard } from './components/WeatherHeaderCard';
@@ -51,6 +51,9 @@ export default function App() {
   const [weatherData, setWeatherData] = useState<WeatherAggregatedData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const weatherRequest = useRef<AbortController | null>(null);
+  const visibleData = weatherData && weatherData.location.latitude === currentLocation.latitude &&
+    weatherData.location.longitude === currentLocation.longitude ? weatherData : null;
 
   const t = TRANSLATIONS[lang];
 
@@ -119,6 +122,9 @@ export default function App() {
 
   // Fetch forecast data for selected location
   const fetchWeather = useCallback(async (loc: Location, activeLang: Language) => {
+    weatherRequest.current?.abort();
+    const controller = new AbortController();
+    weatherRequest.current = controller;
     setLoading(true);
     setError(null);
     try {
@@ -132,23 +138,25 @@ export default function App() {
         lang: activeLang,
       });
 
-      const response = await fetch(`/api/weather?${params.toString()}`);
+      const response = await fetch(`/api/weather?${params.toString()}`, { signal: controller.signal });
       if (!response.ok) {
         throw new Error('Failed to load multi-model forecast data');
       }
 
       const data: WeatherAggregatedData = await response.json();
-      setWeatherData(data);
-    } catch (err: any) {
+      if (!controller.signal.aborted && weatherRequest.current === controller) setWeatherData(data);
+    } catch (err: unknown) {
+      if (controller.signal.aborted || weatherRequest.current !== controller) return;
       console.error('Error fetching weather:', err);
-      setError(err.message || 'Error fetching forecast');
+      setError(TRANSLATIONS[activeLang].errorTitle);
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && weatherRequest.current === controller) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchWeather(currentLocation, lang);
+    return () => weatherRequest.current?.abort();
   }, [currentLocation, lang, fetchWeather]);
 
   const handleSelectLocation = (loc: Location) => {
@@ -182,7 +190,7 @@ export default function App() {
         />
 
         {/* Loading Spinner State */}
-        {loading && !weatherData && (
+        {loading && !visibleData && (
           <div className="w-full py-24 flex flex-col items-center justify-center gap-4 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800/80">
             <Loader2 className="w-10 h-10 animate-spin text-blue-600 dark:text-blue-400" />
             <div className="text-center space-y-1">
@@ -198,7 +206,7 @@ export default function App() {
 
         {/* Error State */}
         {error && (
-          <div className="w-full p-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-3xl text-rose-700 dark:text-rose-400 flex items-center justify-between gap-4">
+          <div className="w-full p-6 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-3xl text-rose-700 dark:text-rose-400 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <div>
@@ -216,11 +224,11 @@ export default function App() {
         )}
 
         {/* Main Content Dashboard */}
-        {weatherData && (
+        {visibleData && (
           <div className="space-y-6 animate-fade-in">
             {/* 1. Header & Current Consensus Overview Card */}
             <WeatherHeaderCard
-              data={weatherData}
+              data={visibleData}
               tempUnit={tempUnit}
               windUnit={windUnit}
               isFavorite={isCurrentFavorite}
@@ -232,7 +240,7 @@ export default function App() {
 
             {/* 2. Main Interactive Hourly Graph (Temperature, Rainfall & Wind) */}
             <HourlyWeatherGraph
-              hourlyData={weatherData.hourly}
+              hourlyData={visibleData.hourly}
               tempUnit={tempUnit}
               windUnit={windUnit}
               lang={lang}
@@ -240,15 +248,15 @@ export default function App() {
 
             {/* 4. Side-by-Side Service Provider Comparison Cards */}
             <ProviderComparisonCards
-              current={weatherData.current}
+              current={visibleData.current}
               tempUnit={tempUnit}
               lang={lang}
             />
 
             {/* 5. 7-Day Multi-Model Daily Forecast */}
             <DailyForecastCard
-              daily={weatherData.daily}
-              hourly={weatherData.hourly}
+              daily={visibleData.daily}
+              hourly={visibleData.hourly}
               tempUnit={tempUnit}
               lang={lang}
             />
@@ -264,7 +272,7 @@ export default function App() {
             <span className="font-semibold text-slate-700 dark:text-slate-300">
               Atmosphere Weather Aggregator
             </span>
-            <span>— Precision Consensus Engine</span>
+            <span>— Multi-model forecast</span>
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 text-[11px]">

@@ -23,58 +23,70 @@ export interface WeatherProvider {
   description: string;
 }
 
+// A null is unavailable data, not a zero or an inferred value.
 export interface ProviderHourData {
-  temp: number; // in Celsius
-  rainProb: number; // 0-100%
-  rainAmount: number; // in mm
-  humidity: number; // 0-100%
-  windSpeed: number; // in km/h
-  windDirection?: number; // 0-360 degrees
+  temp: number | null;
+  feelsLike: number | null;
+  rainProb: number | null;
+  rainAmount: number | null;
+  humidity: number | null;
+  windSpeed: number | null;
+  windDirection: number | null;
+}
+
+export interface ModelCounts {
+  temperature: number;
+  rainProb: number;
+  rainAmount: number;
+  wind: number;
 }
 
 export interface HourlyPoint {
-  time: string; // ISO string
-  displayTime: string; // e.g. "14:00"
+  time: string; // Absolute UTC ISO timestamp; labels use location timezone
+  localDate: string;
+  displayTime: string;
   hour: number;
-  dayName: string; // e.g. "Mon"
-  formattedDate: string; // e.g. "Aug 8, 14:00"
+  dayName: string;
+  formattedDate: string;
   providers: Record<ProviderId, ProviderHourData>;
-  averageTemp: number;
-  medianTemp: number;
-  minTemp: number;
-  maxTemp: number;
-  averageRainProb: number;
-  averageRainAmount: number;
-  maxRainProb: number;
-  averageWindSpeed: number;
-  averageWindDirection: number;
-  weatherCode: number;
-  weatherDescription: string;
+  averageTemp: number | null;
+  medianTemp: number | null;
+  minTemp: number | null;
+  maxTemp: number | null;
+  averageRainProb: number | null;
+  averageRainAmount: number | null;
+  maxRainProb: number | null;
+  averageHumidity: number | null;
+  averageFeelsLike: number | null;
+  averageWindSpeed: number | null;
+  averageWindDirection: number | null;
+  weatherCode: number | null;
+  modelCounts: ModelCounts;
 }
 
 export interface DailyPoint {
   date: string;
   dayOfWeek: string;
-  highTemp: number;
-  lowTemp: number;
-  rainProb: number;
-  weatherCode: number;
-  weatherDescription: string;
-  providers: Record<ProviderId, { highTemp: number; lowTemp: number; rainProb: number }>;
+  highTemp: number | null;
+  lowTemp: number | null;
+  rainProb: number | null;
+  weatherCode: number | null;
+  providers: Record<ProviderId, { highTemp: number | null; lowTemp: number | null; rainProb: number | null; hours: number }>;
 }
 
 export interface CurrentConditions {
-  temp: number; // average
-  feelsLike: number;
-  rainProb: number;
-  humidity: number;
-  windSpeed: number;
-  windDirection: number; // in degrees (0-360)
-  weatherCode: number;
-  weatherDescription: string;
-  providerTemps: Record<ProviderId, number>;
-  modelAgreementScore: number; // percentage 0-100
-  spreadDeg: number; // temperature spread between models in °C
+  time: string;
+  localTime: string;
+  temp: number | null;
+  feelsLike: number | null;
+  rainProb: number | null;
+  humidity: number | null;
+  windSpeed: number | null;
+  windDirection: number | null;
+  weatherCode: number | null;
+  providerTemps: Record<ProviderId, number | null>;
+  spreadDeg: number | null;
+  modelCounts: ModelCounts;
 }
 
 export interface WeatherAggregatedData {
@@ -82,6 +94,7 @@ export interface WeatherAggregatedData {
   current: CurrentConditions;
   hourly: HourlyPoint[];
   daily: DailyPoint[];
+  fetchedAt: string;
 }
 
 export type TempUnit = 'C' | 'F';

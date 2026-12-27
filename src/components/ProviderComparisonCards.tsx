@@ -20,7 +20,7 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
   const avgTemp = current.temp;
 
   return (
-    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
+    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -28,7 +28,7 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
             <span>{t.serviceComparisonTitle}</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {t.serviceComparisonSubtitle}
+            {t.serviceComparisonSubtitle} {t.missingExplanation}
           </p>
         </div>
 
@@ -42,10 +42,10 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         {Object.entries(WEATHER_PROVIDERS).map(([pid, pInfo]) => {
-          const providerTemp = current.providerTemps[pid as keyof typeof current.providerTemps] ?? avgTemp;
-          const diff = Math.round((providerTemp - avgTemp) * 10) / 10;
-          const isHigher = diff > 0;
-          const isLower = diff < 0;
+          const providerTemp = current.providerTemps[pid as keyof typeof current.providerTemps];
+          const diff = providerTemp !== null && avgTemp !== null ? Math.round((providerTemp - avgTemp) * 10) / 10 : null;
+          const isHigher = diff !== null && diff > 0;
+          
           const isExact = diff === 0;
 
           return (
@@ -78,7 +78,7 @@ export const ProviderComparisonCards: React.FC<ProviderComparisonCardsProps> = (
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {isExact ? (
+                  {diff === null ? (<span className="text-xs text-slate-500">{t.noData}</span>) : isExact ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200/60 dark:border-emerald-800/60">
                       <CheckCircle2 className="w-3 h-3" /> {t.exactConsensus}
                     </span>

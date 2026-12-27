@@ -23,7 +23,7 @@ import {
   Language,
 } from '../types';
 import { WEATHER_PROVIDERS } from '../constants/providers';
-import { formatTempNumber, formatWind, formatWindNumber, getWindCardinal } from '../utils/formatters';
+import { formatTempNumber, formatWind, formatWindNumber, getWindCardinal, formatMetric } from '../utils/formatters';
 import { TRANSLATIONS, getWmoWeatherDescription } from '../constants/translations';
 import {
   TrendingUp,
@@ -83,10 +83,11 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
       minTemp: formatTempNumber(item.minTemp, tempUnit),
       maxTemp: formatTempNumber(item.maxTemp, tempUnit),
       // Array range for area band [min, max]
-      tempBand: [
+      tempBand: item.modelCounts.temperature >= 2 && item.minTemp !== null && item.maxTemp !== null ? [
         formatTempNumber(item.minTemp, tempUnit),
         formatTempNumber(item.maxTemp, tempUnit),
-      ],
+      ] : null,
+      modelCounts: item.modelCounts,
       averageRainProb: item.averageRainProb,
       averageRainAmount: item.averageRainAmount,
       rawWindSpeed: item.averageWindSpeed,
@@ -120,7 +121,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
     const hourData = dataPoint.providers ? dataPoint : hourlyData.find((h: HourlyPoint) => h.time === dataPoint.rawTime);
 
     return (
-      <div className="bg-slate-900/95 text-white p-4 rounded-2xl shadow-2xl border border-slate-700/80 backdrop-blur-md max-w-sm z-50 text-xs space-y-3">
+      <div className="bg-slate-900/95 text-white p-4 rounded-2xl shadow-2xl border border-slate-700/80 backdrop-blur-md max-w-[calc(100vw-2rem)] sm:max-w-sm z-50 text-xs space-y-3">
         <div className="flex items-center justify-between border-b border-slate-800 pb-2">
           <div className="font-bold text-slate-200 text-sm">{dataPoint.formattedDate}</div>
           <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-medium">
@@ -128,37 +129,38 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
           </span>
         </div>
 
+        <div className="text-[10px] text-slate-400">{t.modelAvailability}: {dataPoint.modelCounts.temperature}/8 · {t.rainProbLabel}: {dataPoint.modelCounts.rainProb}/8</div>
         {/* Aggregated Highlights */}
         <div className="grid grid-cols-3 gap-2 text-center bg-slate-800/60 p-2 rounded-xl">
           <div>
             <div className="text-[10px] text-slate-400 font-medium">{t.avgTempLabel}</div>
             <div className="text-sm font-extrabold text-blue-400">
-              {dataPoint.averageTemp}°{tempUnit}
+              {formatMetric(dataPoint.averageTemp,"°"+tempUnit)}
             </div>
           </div>
           <div>
             <div className="text-[10px] text-slate-400 font-medium">{t.rainProbLabel}</div>
             <div className="text-sm font-extrabold text-cyan-400">
-              {dataPoint.averageRainProb}%
+              {formatMetric(dataPoint.averageRainProb,"%")}
             </div>
             <div className="text-[10px] text-slate-400">{t.avgRainAmount}</div>
             <div className="text-sm font-bold text-cyan-200">
-              {dataPoint.averageRainAmount ?? '--'} mm
+              {formatMetric(dataPoint.averageRainAmount," mm")}
             </div>
           </div>
           <div>
             <div className="text-[10px] text-slate-400 font-medium">{t.avgWindLabel}</div>
             <div className="text-sm font-extrabold text-teal-400 flex items-center justify-center gap-1">
               <span>{formatWind(dataPoint.rawWindSpeed, windUnit)}</span>
-              <Navigation
+              {dataPoint.windDirection !== null && <Navigation
                 className="w-2.5 h-2.5 text-teal-300"
-                style={{ transform: `rotate(${dataPoint.windDirection || 0}deg)` }}
-              />
+                style={{ transform: `rotate(${dataPoint.windDirection}deg)` }}
+              />}
             </div>
           </div>
         </div>
 
-        {/* Breakdown table across 5 providers */}
+        {/* Breakdown across available providers; null values are not substituted. */}
         {hourData && (
           <div className="space-y-1.5 pt-1">
             <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
@@ -170,12 +172,12 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 const pVal = hourData.providers[pid as ProviderId];
                 if (!pVal) return null;
                 const convertedTemp = formatTempNumber(pVal.temp, tempUnit);
-                const pWindDir = pVal.windDirection ?? hourData.averageWindDirection ?? 0;
+                const pWindDir = pVal.windDirection;
 
                 return (
                   <div
                     key={pid}
-                    className="flex items-center justify-between p-1.5 rounded-lg bg-slate-800/40 border border-slate-800"
+                    className="flex flex-wrap items-center justify-between gap-1 p-1.5 rounded-lg bg-slate-800/40 border border-slate-800"
                   >
                     <div className="flex items-center gap-1.5">
                       <span
@@ -184,16 +186,16 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                       />
                       <span className="font-semibold text-slate-300">{pInfo.shortName}</span>
                     </div>
-                    <div className="font-mono text-slate-200 flex items-center gap-2 text-[11px]">
-                      <span className="font-bold">{convertedTemp}°{tempUnit}</span>
-                      <span className="text-cyan-400">{pVal.rainProb}%</span>
-                      <span className="text-sky-300">{pVal.rainAmount} mm</span>
+                    <div className="font-mono text-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="font-bold">{formatMetric(convertedTemp,"°"+tempUnit)}</span>
+                      <span className="text-cyan-400">{formatMetric(pVal.rainProb,"%")}</span>
+                      <span className="text-sky-300">{formatMetric(pVal.rainAmount," mm")}</span>
                       <span className="text-teal-400 flex items-center gap-0.5">
                         {formatWind(pVal.windSpeed, windUnit)}
-                        <Navigation
+                        {pWindDir !== null && <Navigation
                           className="w-2 h-2 text-teal-300 inline"
                           style={{ transform: `rotate(${pWindDir}deg)` }}
-                        />
+                        />}
                       </span>
                     </div>
                   </div>
@@ -207,9 +209,9 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
   };
 
   return (
-    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
+    <div className="w-full bg-white dark:bg-slate-900 rounded-3xl p-3 sm:p-8 shadow-sm border border-slate-200/80 dark:border-slate-800/80 space-y-6">
       {/* Graph Header & Controls Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
         <div>
           <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-blue-600 dark:text-blue-400" />
@@ -221,14 +223,14 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
         </div>
 
         {/* Graph View Selector & Time Range Selector */}
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col gap-2 min-w-0 w-full max-w-full xl:w-auto">
           {/* Time Window Buttons */}
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none bg-slate-100 dark:bg-slate-800 p-1 rounded-xl min-w-0">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl min-w-0 max-w-full w-full">
             {([24, 48, 72] as TimeRange[]).map((range) => (
               <button
                 key={range}
                 onClick={() => setTimeRange(range)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                   timeRange === range
                     ? 'bg-blue-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -240,10 +242,10 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
           </div>
 
           {/* View Mode Switcher */}
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none bg-slate-100 dark:bg-slate-800 p-1 rounded-xl min-w-0">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl min-w-0 max-w-full w-full">
             <button
               onClick={() => setViewMode('combined')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                 viewMode === 'combined'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -253,7 +255,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
             </button>
             <button
               onClick={() => setViewMode('aggregated')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                 viewMode === 'aggregated'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -263,7 +265,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
             </button>
             <button
               onClick={() => setViewMode('all')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                 viewMode === 'all'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -273,7 +275,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
             </button>
             <button
               onClick={() => setViewMode('rain')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                 viewMode === 'rain'
                   ? 'bg-blue-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -283,7 +285,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
             </button>
             <button
               onClick={() => setViewMode('wind')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+              className={`px-3 py-2 text-xs font-semibold rounded-lg shrink-0 whitespace-nowrap transition-all cursor-pointer ${
                 viewMode === 'wind'
                   ? 'bg-teal-600 text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -325,10 +327,10 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
       )}
 
       {/* Chart Canvas Container */}
-      <div className="w-full pt-2 overflow-x-auto scrollbar-none">
+      <div className="w-full min-w-0 pt-2 overflow-x-auto" data-testid="hourly-chart-scroll" tabIndex={0} aria-label={t.graphTitle}>
         <div
-          className="h-[360px] sm:h-[400px]"
-          style={{ minWidth: Math.max(900, filteredHourly.length * 24) }}
+          className="h-[300px] sm:h-[400px] w-full"
+          style={{ minWidth: timeRange === 24 ? 0 : filteredHourly.length * 16 }}
         >
           <ResponsiveContainer width="100%" height="100%">
           {viewMode === 'combined' ? (
@@ -349,7 +351,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                interval={timeRange > 48 ? 11 : timeRange === 48 ? 3 : 1}
+                interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
@@ -409,7 +411,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                interval={timeRange > 48 ? 11 : timeRange === 48 ? 3 : 1}
+                interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
@@ -447,7 +449,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                interval={timeRange > 48 ? 11 : timeRange === 48 ? 3 : 1}
+                interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
@@ -495,7 +497,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                interval={timeRange > 48 ? 11 : timeRange === 48 ? 3 : 1}
+                interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
@@ -557,7 +559,7 @@ export const HourlyWeatherGraph: React.FC<HourlyWeatherGraphProps> = ({
                 tick={{ fontSize: 11, fill: '#64748b' }}
                 axisLine={false}
                 tickLine={false}
-                interval={timeRange > 48 ? 11 : timeRange === 48 ? 3 : 1}
+                interval="preserveStartEnd" minTickGap={24}
                 tickFormatter={formatXAxisTick}
               />
               <YAxis
