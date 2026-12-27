@@ -21,9 +21,17 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
     await page.setViewportSize({width,height});
     await page.addInitScript(loc=>{localStorage.setItem('atmosphere_selected_location', JSON.stringify(loc));localStorage.setItem('atmosphere_lang','pl');},location);
     await page.route('**/api/weather?**',route=>route.fulfill({json:body}));
+    await page.route('**/api/observations?**',route=>route.fulfill({json:{
+      observations:[{source:'IMGW',station:'WROCŁAW-STRACHOWICE',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:10,humidity:82,windSpeed:14,windDirection:270,precipitation:0,precipitationPeriod:'10 min',fieldObservedAt:{temperature:new Date().toISOString()}},{source:'NOAA METAR',station:'EPWR',latitude:51.10,longitude:16.90,distanceKm:9.1,observedAt:new Date().toISOString(),temperature:11,humidity:80,humidityDerived:true,windSpeed:18,windDirection:270}],
+      imgw:{status:'available',attribution:'Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.',warningMap:'https://meteo.imgw.pl/',sourceUrl:'https://danepubliczne.imgw.pl/apiinfo'},
+      metar:{status:'available',sourceUrl:'https://aviationweather.gov/data/api/'},metNorway:{status:'disabled',forecast:null}
+    }}));
+
     const errors:string[]=[];page.on('pageerror',err=>errors.push(err.message));
     await page.goto('/');
     await expect(page.getByRole('heading',{name:'Wrocław'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Prognoza a rzeczywistość'})).toBeVisible();
+    await expect(page.getByText('WROCŁAW-STRACHOWICE',{exact:false})).toBeVisible();
     await expect(page.getByTestId('hourly-chart-scroll')).toBeVisible();
     await expect(page.locator('.recharts-wrapper').first()).toBeVisible();
     // The main page must fit the viewport; only the forecast strip and long-range graph may scroll internally.

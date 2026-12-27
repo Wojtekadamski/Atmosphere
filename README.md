@@ -22,7 +22,7 @@ npm start
 
 ## Deployment
 
-- Vercel: import the repository, use the Vite preset, Node.js 22, `npm ci`, `npm run build:web`, output `dist`. The `api/` directory contains the three serverless endpoints; `vercel.json` declares these settings.
+- Vercel: import the repository, use the Vite preset, Node.js 22, `npm ci`, `npm run build:web`, output `dist`. The `api/` directory contains the four serverless endpoints; `vercel.json` declares these settings.
 - Standard Node host: `npm ci`, `npm run build`, `npm start`; binds to `0.0.0.0:$PORT`. The private server bundle goes to `server-dist/`, not the public Vite directory.
 - Preview a feature branch before promoting to main. GitHub Actions verifies install, strict null type checking, tests and both builds.
 
@@ -40,3 +40,12 @@ npm start
 ## Development priorities
 
 Historical forecast verification against observations, validated calibration/weights and optional weather maps, then persistent caching/history if traffic warrants it. Do not mix model agreement with accuracy.
+
+
+## Independent observations and external forecast
+
+`GET /api/observations?lat=51.11&lon=17.03` returns the nearest recent IMGW (Poland, up to 50 km) and NOAA METAR station (worldwide, up to 100 km), each timestamped, plus optional MET Norway forecast comparison. A station may be distant or report at a different time: values are **not** included in model averages and the difference to the current-hour forecast is not a calibration score. Missing or older observations are unavailable; IMGW fields may have distinct timestamps. NOAA relative humidity is calculated from reported temperature/dew point when both are available. See [IMGW API and attribution](https://danepubliczne.imgw.pl/apiinfo), [NOAA METAR](https://aviationweather.gov/data/api/), and [Geoportal official county boundaries](https://ogcapi.geoportal.gov.pl/res/ims/maps/PRG/apiFeatures/collections/GranicaPowiatu?f=html). The official IMGW warning map is linked, but the app does not fetch or match warnings to a location nor claim absence of danger.
+
+**MET Norway direct service remains disabled by default.** The owner must personally read and accept [Terms of Service](https://api.met.no/doc/TermsOfService) before setting `MET_NORWAY_ENABLED=true` in the Vercel project's environment variables or local process (see [FAQ](https://api.met.no/doc/FAQ)). It is displayed as an external forecast, not an independent extra ensemble member; model provenance may overlap ECMWF. Attribution: [MET Norway Locationforecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); converted units and selected valid forecast hour. For serverless scaling the in-process cache and rate limits are not global; add centralized cache/throttling before substantial public traffic.
+
+The client uses a version-independent REST API, which can later power Android/iOS applications. Test six viewport sizes with `npx playwright install chromium` and `npm run test:responsive` after building.

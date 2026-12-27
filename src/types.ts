@@ -107,3 +107,40 @@ export interface WeatherCodeInfo {
   description: string;
   iconName: string;
 }
+
+export interface StationObservation {
+  source: 'IMGW' | 'NOAA METAR';
+  station: string;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+  observedAt: string;
+  temperature: number | null;
+  humidity: number | null;
+  humidityDerived?: boolean;
+  windSpeed: number | null;
+  windDirection: number | null;
+  precipitation?: number | null;
+  precipitationPeriod?: string;
+  fieldObservedAt?: Partial<Record<'temperature'|'humidity'|'windSpeed'|'windDirection'|'precipitation', string>>;
+}
+
+export interface ExternalForecast {
+  source: 'MET Norway';
+  validAt: string;
+  fetchedAt: string;
+  temperature: number | null;
+  humidity: number | null;
+  windSpeed: number | null;
+  windDirection: number | null;
+  precipitation: number | null;
+  precipitationPeriod: string | null;
+  explanation?: string;
+}
+
+export interface IndependentSources {
+  observations: StationObservation[];
+  metNorway: {status: 'available'|'unavailable'|'disabled'; forecast: ExternalForecast | null};
+  imgw: {status: 'available'|'unavailable'; attribution:string; warningMap:string; sourceUrl:string};
+  metar: {status: 'available'|'unavailable'; sourceUrl:string};
+}

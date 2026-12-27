@@ -5,6 +5,7 @@ import { WeatherHeaderCard } from './components/WeatherHeaderCard';
 import { HourlyWeatherGraph } from './components/HourlyWeatherGraph';
 import { ProviderComparisonCards } from './components/ProviderComparisonCards';
 import { DailyForecastCard } from './components/DailyForecastCard';
+import { ObservationsCard } from './components/ObservationsCard';
 import { Location, WeatherAggregatedData, TempUnit, WindUnit, Language } from './types';
 import { DEFAULT_FAVORITES } from './constants/providers';
 import { TRANSLATIONS } from './constants/translations';
@@ -237,6 +238,9 @@ export default function App() {
               loading={loading}
               lang={lang}
             />
+
+            <ObservationsCard key={`${visibleData.location.latitude},${visibleData.location.longitude}`}
+              location={visibleData.location} current={visibleData.current} lang={lang} tempUnit={tempUnit} windUnit={windUnit}/>
 
             {/* 2. Main Interactive Hourly Graph (Temperature, Rainfall & Wind) */}
             <HourlyWeatherGraph

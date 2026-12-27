@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import { handle } from './lib/handlers';
 import { fetchForecast } from './lib/weather';
+import { independentSources } from './lib/independent-sources';
 import { gpsLocation, searchCities } from './lib/geocoding';
 
 // Same pure handlers for local Express and Vercel. No second weather engine.
@@ -11,6 +12,7 @@ app.disable('x-powered-by');
 app.all('/api/weather', (req,res) => { void handle(req.method,req.query,res,fetchForecast,true); });
 app.all('/api/search', (req,res) => { void handle(req.method,req.query,res,searchCities,true); });
 app.all('/api/reverse-geocode', (req,res) => { void handle(req.method,req.query,res,gpsLocation); });
+app.all('/api/observations', (req,res) => { void handle(req.method,req.query,res,independentSources); });
 app.use('/api', (_req,res) => { res.status(404).json({error:'Unknown API route'}); });
 
 async function start() {
