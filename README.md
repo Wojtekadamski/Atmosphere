@@ -65,3 +65,7 @@ Favorites and preferences remain local to the browser or installed web app.
 Close and reopen the installed app to pick up a newly deployed shell.
 The CI also runs iPhone-sized layout checks in WebKit. For local checks, run
 `npx playwright install webkit` and `npx playwright test --config=playwright.webkit.config.ts`.
+
+## Android app (APK)
+
+The native Android Studio project is in [`android/`](android/). It loads the same production Atmosphere interface in a restricted HTTPS WebView, with Android location permission and native retry UI. See [Android setup and APK download instructions](docs/android.md), including test APKs through [GitHub Actions](https://github.com/Wojtekadamski/Atmosphere/actions/workflows/android.yml) and permanent release signing without a paid developer account.

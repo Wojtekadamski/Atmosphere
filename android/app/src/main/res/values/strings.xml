@@ -1,0 +1,8 @@
+<resources>
+    <string name="error_title">Atmosphere is unavailable</string>
+    <string name="error_message">Check your internet connection and try again. Current weather data needs an internet connection.</string>
+    <string name="retry">Try again</string>
+    <string name="open_browser">Open in browser</string>
+    <string name="browser_missing">No web browser found.</string>
+    <string name="loading">Loading weather</string>
+</resources>
