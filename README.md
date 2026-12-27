@@ -91,10 +91,10 @@ startup favorite and dashboard cards. Preferences stay on the device.
 - [Advanced model metrics](docs/advanced-weather.md): dew point, sea-level
   pressure, UV, visibility and gusts with actual contributing model counts.
 
-## Android home-screen widget (1.2.0)
+## Android home-screen widgets (1.3.0)
 
 Install the signed APK, long-press the home screen and add the Atmosphere
-widget. Select a city; its forecast is refreshed about hourly subject to the
+small, medium or large widget. Select a city independently for each widget; its forecast is refreshed about hourly subject to the
 Android scheduler and can be manually refreshed. The widget shows the valid
 forecast hour, fetch time and stale status; no background GPS. See
 [widget setup and limitations](docs/widget.md).

@@ -55,4 +55,15 @@
     <string name="widget_snow_showers">Snow showers</string>
     <string name="widget_thunderstorm">Thunderstorm</string>
     <string name="widget_hail">Thunderstorm with hail</string>
+    <string name="widget_small_name">Atmosphere – small (2 × 2)</string>
+    <string name="widget_medium_name">Atmosphere – medium (4 × 3)</string>
+    <string name="widget_large_name">Atmosphere – large (4 × 4)</string>
+    <string name="widget_small_times">Forecast %1$s\nFetched %2$s</string>
+    <string name="widget_small_stale">STALE\n%1$s</string>
+    <string name="widget_small_cached">Cached\n%1$s</string>
+    <string name="widget_small_pending">Refreshing\n%1$s</string>
+    <string name="widget_hours_title">Next hours • temp / rain chance</string>
+    <string name="widget_hours_unavailable">Hourly forecast unavailable.</string>
+    <string name="widget_hour_tile">%1$s\n%2$s\n%3$s</string>
+    <string name="widget_hour_accessible">%1$s, temperature %2$s, rain chance %3$s</string>
 </resources>

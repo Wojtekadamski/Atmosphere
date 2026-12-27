@@ -86,6 +86,49 @@ public class WidgetForecastTest {
         assertEquals(city.label(),restored.label());
     }
 
+    @Test public void providerIdAggregationDeduplicatesAcrossSizes() {
+        assertArrayEquals(new int[]{1,2,3,4},WidgetForecast.mergeWidgetIds(
+            new int[]{1,2},new int[]{2,3},new int[]{4,1}));
+        assertArrayEquals(new int[]{},WidgetForecast.mergeWidgetIds(new int[]{},new int[]{}));
+    }
+
+    private JSONObject hour(int offset,Object temp,Object rain) throws Exception {
+        return new JSONObject().put("time",Instant.ofEpochMilli(HOUR+offset*60*60_000L).toString())
+            .put("averageTemp",temp).put("averageRainProb",rain).put("averageWindSpeed",0).put("weatherCode",0);
+    }
+
+    @Test public void nextHoursAreActualFutureRowsSortedDeduplicatedAndBounded() throws Exception {
+        JSONArray rows=new JSONArray().put(hour(3,3,30)).put(hour(1,0,0))
+            .put(hour(1,99,99)).put(hour(0,20,20)).put(hour(-1,20,20))
+            .put(hour(2,JSONObject.NULL,JSONObject.NULL)).put(hour(4,4,40))
+            .put(hour(5,5,50)).put(hour(6,6,60)).put(hour(7,7,70))
+            .put(new JSONObject().put("time","invalid"));
+        WidgetForecast.Snapshot snapshot=WidgetForecast.snapshot(forecast(5,20,10,3).put("nextHours",rows).toString());
+        assertEquals(6,snapshot.nextHours.size());
+        for (int i=0;i<6;i++) assertEquals(HOUR+(i+1)*60*60_000L,snapshot.nextHours.get(i).time);
+        assertEquals(0.0,snapshot.nextHours.get(0).temperature,0);
+        assertEquals(0.0,snapshot.nextHours.get(0).rain,0);
+        assertEquals(0.0,snapshot.nextHours.get(0).wind,0);
+        assertNull(snapshot.nextHours.get(1).temperature);
+        assertNull(snapshot.nextHours.get(1).rain);
+        WidgetForecast.Snapshot restored=WidgetForecast.snapshot(snapshot.savedJson());
+        assertEquals(6,restored.nextHours.size());
+        assertNull(restored.nextHours.get(1).temperature);
+        assertEquals(0.0,restored.nextHours.get(0).rain,0);
+        assertEquals(4,WidgetForecast.futureHours(restored,HOUR+2*60*60_000L).size());
+        assertTrue(WidgetForecast.futureHours(restored,HOUR+6*60*60_000L).isEmpty());
+    }
+
+    @Test public void nextHoursAbsentOrInvalidAreUnavailableNotFabricated() throws Exception {
+        WidgetForecast.Snapshot old=WidgetForecast.snapshot(forecast(5,20,10,3).toString());
+        assertTrue(old.nextHours.isEmpty());
+        assertTrue(WidgetForecast.futureHours(old,HOUR).isEmpty());
+        JSONArray invalid=new JSONArray().put(hour(-1,5,6)).put(hour(0,5,6))
+            .put(hour(30,5,6)).put(new JSONObject().put("time","bad"));
+        WidgetForecast.Snapshot empty=WidgetForecast.snapshot(forecast(5,20,10,3).put("nextHours",invalid).toString());
+        assertTrue(empty.nextHours.isEmpty());
+    }
+
     @Test public void weatherCodesAreNotInferredFromUnknownNumbers() {
         assertEquals(WidgetForecast.Condition.FREEZING_RAIN,WidgetForecast.condition(66));
         assertEquals(WidgetForecast.Condition.HAIL,WidgetForecast.condition(99));
