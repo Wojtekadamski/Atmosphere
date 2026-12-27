@@ -1,7 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { handle } from './lib/handlers.js';
-import { fetchForecast } from './lib/weather.js';
+import { fetchForecastResponse } from './lib/weather.js';
 import { independentSources } from './lib/independent-sources.js';
 import { gpsLocation, searchCities } from './lib/geocoding.js';
 import { fetchMapForecast } from './lib/map-weather-server.js';
@@ -11,7 +11,7 @@ import { weatherWarnings } from './lib/imgw-warnings.js';
 const app = express();
 const port = Number(process.env.PORT || 3000);
 app.disable('x-powered-by');
-app.all('/api/weather', (req,res) => { void handle(req.method,req.query,res,fetchForecast,true); });
+app.all('/api/weather', (req,res) => { void handle(req.method,req.query,res,fetchForecastResponse,true); });
 app.all('/api/search', (req,res) => { void handle(req.method,req.query,res,searchCities,true); });
 app.all('/api/reverse-geocode', (req,res) => { void handle(req.method,req.query,res,gpsLocation); });
 app.all('/api/observations', (req,res) => { void handle(req.method,req.query,res,independentSources); });

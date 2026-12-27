@@ -202,3 +202,19 @@ export async function fetchForecast(query: Query): Promise<WeatherAggregatedData
   const today = current.localTime.slice(0,10);
   return {location,current,hourly:data.hourly,daily:data.daily.filter(day=>day.date>=today),fetchedAt:data.fetchedAt};
 }
+
+export type ForecastSummary = Pick<WeatherAggregatedData, 'location'|'current'|'fetchedAt'>;
+/**
+ * Native widgets need the current valid-hour forecast, not seven days of
+ * model arrays. Project the same bounded/cached forecast, with identical
+ * validation and time semantics, instead of creating another upstream query.
+ */
+export async function fetchForecastResponse(
+  query: Query, load: (query: Query)=>Promise<WeatherAggregatedData> = fetchForecast
+): Promise<WeatherAggregatedData | ForecastSummary> {
+  const summary = stringParam(query,'summary',1);
+  if (summary !== '' && summary !== '1') throw new ApiError(400,'Invalid summary');
+  const data = await load(query);
+  if (summary === '1') return { location:data.location, current:data.current, fetchedAt:data.fetchedAt };
+  return data;
+}

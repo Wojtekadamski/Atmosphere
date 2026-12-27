@@ -28,6 +28,7 @@ test('all compiled Node ESM handlers load and reject invalid methods',async()=>{
 });
 test('compiled endpoints support successful and invalid requests without network',async()=>{
   assert.equal((await invoke(weather,'GET',{lat:'q',lon:'17'})).status,400);
+  assert.equal((await invoke(weather,'GET',{lat:'51',lon:'17',summary:'x'})).status,400);
   assert.equal((await invoke(observations,'GET',{lat:'91',lon:'0'})).status,400);
   assert.equal((await invoke(mapWeather,'GET',{lat:'q',lon:'17'})).status,400);
   assert.equal((await invoke(warnings,'GET',{lat:'q',lon:'17'})).status,400);
