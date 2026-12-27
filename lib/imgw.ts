@@ -2,10 +2,10 @@
  * Sources: https://danepubliczne.imgw.pl/apiinfo (endpoint and attribution),
  * https://imgw.pl/edukacja/slowniki-hydrologiczno-meteorologiczne/ (UTC in IMGW databases),
  * https://obserwator.imgw.pl/2024/02/19/pod-wiatr/ (station wind in m/s).
- * Exact Polish land/administrative membership is checked with the official PRG
- * county polygons, https://ogcapi.geoportal.gov.pl/res/ims/maps/PRG/apiFeatures/collections/GranicaPowiatu?f=html.
+ * Optional future warning-jurisdiction lookup uses the official PRG county polygons, https://ogcapi.geoportal.gov.pl/res/ims/maps/PRG/apiFeatures/collections/GranicaPowiatu?f=html.
  * Never send the exact requested location to IMGW or PRG: station feed is nationwide,
- * and PRG receives only a 0.1-degree tile bbox; point-in-polygon is evaluated locally.
+ * and the optional PRG utility receives only a 0.1-degree tile bbox. Station
+ * observations only use the nationwide feed and true station distance.
  */
 export const IMGW_ATTRIBUTION = 'Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy. Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.';
 export const IMGW_WARNING_MAP = 'https://meteo.imgw.pl/';
@@ -71,7 +71,7 @@ async function getJson(url: string, fetcher: typeof fetch): Promise<unknown> {
   });
   const work = async () => {
     const response = await fetcher(url, { signal: abort.signal, headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error('IMGW/PRG request failed');
+    if (!response.ok) throw new Error(`IMGW/PRG request failed (HTTP ${response.status})`);
     if (Number(response.headers.get('content-length')) > MAX_RESPONSE_BYTES) throw new Error('IMGW/PRG response too large');
     // Bound the bytes before JSON parsing, even if Content-Length is missing/compressed.
     if (!response.body) throw new Error('Empty IMGW/PRG response');
@@ -239,12 +239,15 @@ function observation(row: JsonObject, lat: number, lon: number, now: number): Ob
     ...(precipitation !== null ? { precipitationPeriod: '10 min' } : {}), fieldObservedAt };
 }
 
-/** Nearest available station, at most 50 km away; returns no observation if
- * Poland membership is unverified, the feed fails, or measurements are stale.
+/** Nearest available Polish station, at most 50 km away; can be useful just
+ * across an international border. No administrative lookup is necessary for
+ * distance-based station observations, and no warning jurisdiction is inferred.
  * Never infer a missing reading or blend measurements from different stations.
  */
 export async function getImgwObservation(lat: number, lon: number, fetcher: typeof fetch = fetch): Promise<Observation | null> {
-  if (await getPolishCountyCode(lat, lon, fetcher) === null) return null;
+  // A generous rectangular prefilter avoids downloading a nationwide feed
+  // for distant locations. The exact great-circle distance is still mandatory.
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < 48.5 || lat > 55.5 || lon < 13.2 || lon > 25.1) return null;
   try {
     const rows = await stations(fetcher);
     const now = Date.now();
@@ -254,6 +257,9 @@ export async function getImgwObservation(lat: number, lon: number, fetcher: type
       if (candidate && (best === null || candidate.distanceKm < best.distanceKm)) best = candidate;
     }
     return best;
-  } catch { return null; }
+  } catch (error) {
+    console.warn('IMGW station feed unavailable:', error instanceof Error ? error.message : 'Unexpected upstream error');
+    return null;
+  }
 }
 

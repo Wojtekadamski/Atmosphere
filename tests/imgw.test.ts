@@ -39,13 +39,12 @@ test('nearest eligible station, official coordinates, UTC field-specific times, 
   assert.equal(got.precipitation,0); assert.equal(got.precipitationPeriod,'10 min');
   assert.equal(got.fieldObservedAt?.temperature,utc(row.temperatura_powietrza_data));
   assert.equal(got.observedAt,utc(row.wilgotnosc_wzgledna_data));
-  assert.equal(requests[1], IMGW_STATIONS_URL);
-  assert.equal(new URL(requests[0]).searchParams.get('bbox'),'17.0,51.1,17.1,51.2');
-  // Same coarse tile and feed share the cached requests, not the exact position.
+  assert.equal(requests[0], IMGW_STATIONS_URL);
+  // The nationwide feed is cached without sending any user coordinates.
   const second = await getImgwObservation(lat + .01, lon, fetcher);
   assert.ok(second);
   assert.notEqual(second.distanceKm, got.distanceKm);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
 });
 
 test('stale, malformed, missing and future values never become current or zero', async () => {
@@ -68,10 +67,10 @@ test('rejects wholly stale readings and stations over 50 km away', async () => {
   assert.equal(await getImgwObservation(lat,lon,mock([invalidDate]).fetcher),null);
 });
 
-test('exact polygon membership, including hole and ambiguity, required before requesting IMGW', async () => {
+test('optional warning-jurisdiction utility requires exact polygon membership', async () => {
   const hole = [[17.02,51.10],[17.04,51.10],[17.04,51.12],[17.02,51.12],[17.02,51.10]];
   const holes = mock(undefined,collection([feature('0264',[[ring,hole]])]));
-  assert.equal(await getImgwObservation(lat,lon,holes.fetcher),null);
+  assert.equal(await getPolishCountyCode(lat,lon,holes.fetcher),null);
   assert.equal(holes.requests.length,1);
   const overlap = mock(undefined,collection([feature('0264'),feature('0223')]));
   assert.equal(await getPolishCountyCode(lat,lon,overlap.fetcher),null);
@@ -84,9 +83,11 @@ test('exact polygon membership, including hole and ambiguity, required before re
   assert.equal(await getPolishCountyCode(lat,lon,mock().fetcher),'0264');
 });
 
-test('returns no observation if PRG response is incomplete or upstream requests fail', async () => {
+test('a station observation does not depend on PRG; actual upstream failure remains unavailable', async () => {
   const incomplete = {...collection(),numberMatched:2};
-  assert.equal(await getImgwObservation(lat,lon,mock(undefined,incomplete).fetcher),null);
+  assert.equal(await getPolishCountyCode(lat,lon,mock(undefined,incomplete).fetcher),null);
+  assert.ok(await getImgwObservation(lat,lon,mock(undefined,incomplete).fetcher));
+  const far=mock();assert.equal(await getImgwObservation(35.68,139.76,far.fetcher),null);assert.equal(far.requests.length,0);
   assert.equal(await getImgwObservation(lat,lon,mock(undefined,undefined,503).fetcher),null);
   const failure: typeof fetch = async () => { throw new Error('network'); };
   assert.equal(await getImgwObservation(lat,lon,failure),null);
