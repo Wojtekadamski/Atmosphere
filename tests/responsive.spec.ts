@@ -32,7 +32,8 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
       return route.fulfill({json:{status:'available',countyCode:'0264',checkedAt:new Date().toISOString(),
         warnings:[{id:'fixture',event:'Testowe oblodzenie',degree:1,text:'Dane testowe, nie prawdziwe ostrzeżenie.',comment:'',office:'Test',probability:80,
         validFrom:new Date(Date.now()-3600000).toISOString(),validUntil:new Date(Date.now()+3600000).toISOString(),publishedAt:new Date().toISOString()}],
-        sourceUrl:'https://danepubliczne.imgw.pl/apiinfo',warningMap:'https://meteo.imgw.pl/',attribution:'IMGW-PIB (fixture)'}});
+        sourceUrl:'https://danepubliczne.imgw.pl/apiinfo',warningMap:'https://meteo.imgw.pl/',attribution:'IMGW-PIB (fixture)',
+        countyBoundary:{source:'PRG fixture',sourceUrl:'https://www.geoportal.gov.pl/',documentationUrl:'https://www.geoportal.gov.pl/',layerDate:'fixture',retrievedDate:'fixture',reviewDate:'fixture',expiresAt:new Date(Date.now()+3600000).toISOString(),method:'fixture',verifiedCounties:380}}});
     });
     await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({
       contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a36QAAAAASUVORK5CYII=','base64')
@@ -144,3 +145,28 @@ for (const [width,height] of [[320,568],[375,812],[430,932],[768,1024],[1024,768
     await page.screenshot({path:testInfo.outputPath(`atmosphere-${width}.png`),fullPage:true});
   });
 }
+
+test('responsive 375: open warnings expire without another request',async({page})=>{
+  const now=Date.now(),expiry=now+120_000;
+  await page.setViewportSize({width:375,height:812});
+  await page.clock.install({time:new Date(now)});
+  await page.addInitScript(loc=>{localStorage.setItem('atmosphere_selected_location', JSON.stringify(loc));localStorage.setItem('atmosphere_lang','pl');},location);
+  await page.route('**/api/weather?**',route=>route.fulfill({json:body}));
+  let requests=0;
+  await page.route('**/api/warnings?**',route=>{
+    requests++;
+    return route.fulfill({json:{status:'available',countyCode:'0264',checkedAt:new Date(now).toISOString(),
+      warnings:[],sourceUrl:'https://danepubliczne.imgw.pl/apiinfo',warningMap:'https://meteo.imgw.pl/',attribution:'IMGW-PIB (fixture)',
+      countyBoundary:{source:'PRG fixture',sourceUrl:'https://www.geoportal.gov.pl/',documentationUrl:'https://www.geoportal.gov.pl/',layerDate:'fixture',retrievedDate:'fixture',reviewDate:'fixture',expiresAt:new Date(expiry).toISOString(),method:'fixture',verifiedCounties:380}}});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Alerty',exact:true}).click();
+  const old=page.getByText('W pobranej liście nie ma aktywnych lub przyszłych ostrzeżeń',{exact:false});
+  await expect(old).toBeVisible();
+  expect(requests).toBe(1);
+  await page.clock.fastForward(121_000);
+  await expect(page.getByText('Migawka granic powiatów wymaga aktualizacji',{exact:false})).toBeVisible();
+  await expect(old).toHaveCount(0);
+  expect(requests).toBe(1);
+  await expect(page.getByRole('link',{name:'Zobacz aktualną mapę IMGW-PIB'})).toBeVisible();
+});

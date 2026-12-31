@@ -129,6 +129,14 @@ function timestamp(value:unknown):number|null {
   if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0,19)!==value.slice(0,19)) return null;
   return ms;
 }
+/** An already-rendered response must stop claiming county validity at the
+ * snapshot expiration, even without another network request. Missing or
+ * malformed metadata is not evidence that the jurisdiction stays current. */
+export function warningBoundaryState(data: Pick<ImgwWarningsResult,'countyBoundary'>, now=Date.now()):'current'|'expired'|'unknown' {
+  const expiry=timestamp(data.countyBoundary?.expiresAt);
+  if (expiry===null || !Number.isFinite(now)) return 'unknown';
+  return now>=expiry?'expired':'current';
+}
 function metric(value:unknown,count:unknown,min:number,max:number) {
   const n=number(count,1,100), v=number(value,min,max);
   return n!==null&&Number.isInteger(n)&&v!==null?{value:v,count:n}:null;

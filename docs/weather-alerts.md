@@ -17,7 +17,7 @@ oraz mm, niezależnie od ustawień wyświetlania.
 Osobna sekcja korzysta z [oficjalnego API IMGW-PIB](https://danepubliczne.imgw.pl/apiinfo)
 i dopasowuje kody TERYT lokalnie do certyfikowanej wewnętrznej geometrii oficjalnej migawki [GUGiK PRG](https://www.geoportal.gov.pl/pl/dane/panstwowy-rejestr-granic-prg/). Nie wysyła współrzędnych do serwisu granic. W pobliżu granic powiatów celowo nie ustala powiatu.
 Szczegóły źródła, generatora i terminu ponownej weryfikacji: [migawka PRG](prg-county-snapshot.md).
-Punkt niejednoznaczny albo awaria danych oznacza status niedostępny, a nie
+Punkt niejednoznaczny, wygasła migawka (także gdy widok był otwarty o północy) albo awaria danych oznacza status niedostępny, a nie
 „brak ostrzeżeń”. Kanał dotyczy Polski. Oficjalny tekst i stopień są zachowane,
 znaczniki czasu naiwnego JSON interpretowane zgodnie z czasem polskim
 (niejednoznaczny czas przy zmianie zegara jest odrzucany). Lista zawiera przyszłe
