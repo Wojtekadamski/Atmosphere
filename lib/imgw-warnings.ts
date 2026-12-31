@@ -135,6 +135,9 @@ export async function getImgwWarnings(lat:number, lon:number, countryCode = '', 
   try {
     const feed = await loadFeed(fetcher);
     const now = Date.now();
+    // The fetch may straddle Polish midnight. Revalidate before returning any
+    // county-specific list, including a cached feed or an empty list.
+    if (!countySnapshotCurrent(now)) return result('jurisdictionUnknown',null,null,[],'snapshotExpired');
     const warnings: ImgwWarning[]=[];
     const ids = new Set<string>();
     for (const row of feed.rows) {

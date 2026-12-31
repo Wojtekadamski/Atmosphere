@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {HourlyPoint} from '../src/types';
-import {evaluateForecastAlerts,normalizeAlertSettings,favoriteAlertKey,saveAlertSettings,loadAlertSettings,MAX_FORECAST_AGE_MS} from '../src/utils/weatherAlerts.ts';
+import {evaluateForecastAlerts,normalizeAlertSettings,favoriteAlertKey,saveAlertSettings,loadAlertSettings,warningBoundaryState,MAX_FORECAST_AGE_MS} from '../src/utils/weatherAlerts.ts';
 import {getImgwWarnings,parsePolishWarningTime,IMGW_WARNINGS_URL} from '../lib/imgw-warnings.ts';
 
 const hour=3600_000;
@@ -162,4 +162,33 @@ test('annual boundary review expiry prevents an outdated county assignment and a
   assert.equal(expired.jurisdictionReason,'snapshotExpired');
   assert.equal(expired.countyBoundary?.reviewDate,'2027-01-01');
   assert.equal(mocked.calls.length,0);
+});
+
+test('a request crossing the PRG expiry never returns a stale county or an all-clear',async t=>{
+  const expiry=Date.parse('2026-12-31T23:00:00Z');
+  let current=expiry-1;
+  t.mock.method(Date,'now',()=>current);
+  const fetcher:typeof fetch=async()=>{
+    current=expiry;
+    return new Response('[]',{status:200});
+  };
+  const result=await getImgwWarnings(51.11,17.03,'PL',fetcher);
+  assert.equal(result.status,'jurisdictionUnknown');
+  assert.equal(result.jurisdictionReason,'snapshotExpired');
+  assert.equal(result.countyCode,null);
+  assert.equal(result.checkedAt,null);
+  assert.deepEqual(result.warnings,[]);
+});
+
+test('open clients independently invalidate already fetched lists exactly at expiry',async t=>{
+  t.mock.method(Date,'now',()=>now);
+  const result=await getImgwWarnings(51.11,17.03,'PL',source([]).fetcher);
+  assert.equal(result.status,'available');
+  const expiry=Date.parse(result.countyBoundary!.expiresAt);
+  assert.equal(warningBoundaryState(result,expiry-1),'current');
+  assert.equal(warningBoundaryState(result,expiry),'expired');
+  assert.equal(warningBoundaryState(result,expiry+1),'expired');
+  assert.equal(warningBoundaryState({},now),'unknown');
+  assert.equal(warningBoundaryState({countyBoundary:{...result.countyBoundary!,expiresAt:'2026-02-31T00:00:00Z'}},now),'unknown');
+  assert.equal(warningBoundaryState(result,NaN),'unknown');
 });

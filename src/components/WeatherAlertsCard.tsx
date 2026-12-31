@@ -3,7 +3,7 @@ import {Bell,AlertTriangle,CloudRain,ThermometerSnowflake,Wind,RefreshCw} from '
 import type {WeatherAggregatedData,Location,Language,TempUnit,WindUnit} from '../types';
 import {formatMetric,formatTemp,formatWind} from '../utils/formatters';
 import {ALERT_LIMITS,evaluateForecastAlerts,favoriteAlertKey,loadAlertSettings,saveAlertSettings,
-  normalizeAlertSettings,type AlertSettings,type AlertKind,type ForecastAlert,type ImgwWarningsResult,type Horizon} from '../utils/weatherAlerts';
+  normalizeAlertSettings,warningBoundaryState,type AlertSettings,type AlertKind,type ForecastAlert,type ImgwWarningsResult,type Horizon} from '../utils/weatherAlerts';
 
 interface Props {
   data:WeatherAggregatedData;
@@ -201,7 +201,23 @@ function OfficialWarnings({location,lang,online,refresh,now}:{location:Location;
   const current=response?.key===key&&response.refresh===refresh?response:null;
   const data=current?.data;
   const checkedAt=data?.checkedAt?Date.parse(data.checkedAt):NaN;
-  const staleList=!Number.isFinite(checkedAt)||checkedAt>now+120_000||now-checkedAt>10*60_000;
+  const [clockRevision,setClockRevision]=useState(0);
+  const displayNow=Math.max(now,Date.now());
+  const expiry=data?.countyBoundary?.expiresAt;
+  // Repaint, not refetch, at jurisdiction expiry or feed age cutoff. Also
+  // recheck on return from a suspended tab/PWA; no background polling.
+  useEffect(()=>{
+    const tick=()=>setClockRevision(n=>n+1);
+    const currentTime=Date.now();
+    const deadlines=[Date.parse(expiry??''),checkedAt+10*60_000+1]
+      .filter(at=>Number.isFinite(at)&&at>currentTime);
+    const timer=deadlines.length?setTimeout(tick,Math.min(2_147_483_647,Math.min(...deadlines)-currentTime)):undefined;
+    document.addEventListener('visibilitychange',tick);
+    window.addEventListener('focus',tick);
+    return()=>{if(timer!==undefined)clearTimeout(timer);document.removeEventListener('visibilitychange',tick);window.removeEventListener('focus',tick);};
+  },[expiry,checkedAt,clockRevision]);
+  const boundaryState=data?warningBoundaryState(data,displayNow):'unknown';
+  const staleList=!Number.isFinite(checkedAt)||checkedAt>displayNow+120_000||displayNow-checkedAt>10*60_000;
   const time=(value:string)=>formatTime(value,lang,'Europe/Warsaw');
   return <div className="rounded-2xl border border-slate-200 dark:border-slate-700 p-3 space-y-2 min-w-0">
     <h3 className="font-bold flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-600 shrink-0"/>{t.official}</h3>
@@ -210,13 +226,14 @@ function OfficialWarnings({location,lang,online,refresh,now}:{location:Location;
       current.failed||!data||data.status==='unavailable'?<p className="text-sm text-amber-700 dark:text-amber-300" role="status">{t.unavailable}</p>:
       data.status==='jurisdictionUnknown'?<p className="text-sm text-amber-700 dark:text-amber-300" role="status">{data.jurisdictionReason==='snapshotExpired'?t.expiredBoundary:t.unknown}</p>:
       data.status==='outsidePoland'?<p className="text-sm text-slate-500">{t.abroad}</p>:
+      boundaryState!=='current'?<p role="status" className="text-sm text-amber-700 dark:text-amber-300">{boundaryState==='expired'?t.expiredBoundary:t.unknown}</p>:
       staleList?<p role="status" className="text-sm text-amber-700 dark:text-amber-300">{t.staleWarnings}</p>:<>
         <p className="text-xs text-slate-500">{t.county}: {data.countyCode} · {t.feed}: {data.checkedAt?time(data.checkedAt):'—'}</p>
         <p className="text-xs text-slate-500">{t.timeZone}</p>
         {data.warnings.length===0?<p className="text-sm text-slate-500">{t.noOfficial}</p>:
           data.warnings.map(w=><article key={w.id} className={`space-y-1 p-3 border rounded-xl min-w-0 break-words ${w.degree===3?'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800':w.degree===2?'bg-orange-50 dark:bg-orange-950/30 border-orange-300 dark:border-orange-800':'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'}`}>
             <h4 className="font-semibold">{w.event} · {t.degree} {w.degree}</h4>
-            <p className="text-xs font-medium">{now>=Date.parse(w.validUntil)?t.expired:now<Date.parse(w.validFrom)?t.upcoming:t.active}</p>
+            <p className="text-xs font-medium">{displayNow>=Date.parse(w.validUntil)?t.expired:displayNow<Date.parse(w.validFrom)?t.upcoming:t.active}</p>
             <p className="text-sm">{t.valid}: {time(w.validFrom)} – {time(w.validUntil)}</p>
             <p className="text-xs">{t.published}: {time(w.publishedAt)}{w.probability!==null?` · ${t.officialProbability}: ${w.probability}%`:''}</p>
             {w.office&&<p className="text-xs">{t.office}: {w.office}</p>}
